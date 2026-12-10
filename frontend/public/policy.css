@@ -1,0 +1,103 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #100b08;
+  color: #fff5e1;
+  font: 16px/1.7 Poppins, system-ui, sans-serif;
+}
+
+a {
+  color: #f2d7a4;
+}
+
+.policy-header,
+.policy-footer {
+  width: min(100% - 32px, 960px);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.policy-header {
+  padding: 24px 0;
+  border-bottom: 1px solid #ffffff24;
+}
+
+.policy-brand {
+  color: #f2d7a4;
+  font: 700 1.35rem/1.2 "Playfair Display", Georgia, serif;
+  text-decoration: none;
+}
+
+.policy-home {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.policy-main {
+  width: min(100% - 32px, 820px);
+  margin: 48px auto;
+}
+
+.policy-card {
+  padding: clamp(24px, 5vw, 48px);
+  background: #1b120d;
+  border: 1px solid #ffffff1f;
+  border-radius: 20px;
+}
+
+h1,
+h2 {
+  font-family: "Playfair Display", Georgia, serif;
+  line-height: 1.25;
+}
+
+h1 {
+  margin: 0 0 8px;
+  color: #f2d7a4;
+  font-size: clamp(2rem, 5vw, 3rem);
+}
+
+.policy-updated {
+  margin: 0 0 32px;
+  color: #c9bda9;
+  font-size: 0.9rem;
+}
+
+h2 {
+  margin: 28px 0 8px;
+  color: #f2d7a4;
+  font-size: 1.25rem;
+}
+
+p,
+ul {
+  margin: 0 0 14px;
+}
+
+ul {
+  padding-left: 24px;
+}
+
+.policy-footer {
+  padding: 0 0 32px;
+  color: #c9bda9;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 520px) {
+  .policy-header,
+  .policy-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .policy-main {
+    margin: 28px auto;
+  }
+}

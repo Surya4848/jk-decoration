@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>Admin Panel – Jk.orchid Decor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./src/styles/tokens.css">
+  <link rel="stylesheet" href="./src/styles/admin.css">
+</head>
+<body>
+  <section class="adm-auth-gate" id="adm-auth-gate" hidden aria-labelledby="adm-auth-title">
+    <div class="adm-auth-card">
+      <a class="logo gold adm-auth-logo" href="./index.html">Jk.orchid</a>
+      <h1 id="adm-auth-title">Admin sign in</h1>
+      <p class="adm-sub" id="adm-auth-description">Sign in to manage your website.</p>
+      <p class="adm-auth-error" id="adm-auth-error" role="alert" hidden></p>
+
+      <form class="adm-auth-form" id="adm-login-form" hidden>
+        <div class="adm-field">
+          <label for="adm-login-email">Email</label>
+          <input id="adm-login-email" type="email" autocomplete="username" required maxlength="254">
+        </div>
+        <div class="adm-field">
+          <label for="adm-login-password">Password</label>
+          <input id="adm-login-password" type="password" autocomplete="current-password" required maxlength="128">
+        </div>
+        <button class="adm-btn" type="submit">Sign in</button>
+      </form>
+
+      <button class="adm-link-btn" id="adm-forgot-password" type="button" hidden>Forgot password?</button>
+
+      <form class="adm-auth-form" id="adm-reset-request-form" hidden>
+        <div class="adm-field">
+          <label for="adm-reset-email">Admin email</label>
+          <input id="adm-reset-email" type="email" autocomplete="email" required maxlength="254">
+        </div>
+        <button class="adm-btn" type="submit">Send reset link</button>
+        <button class="adm-btn adm-btn-ghost" id="adm-reset-cancel" type="button">Back to sign in</button>
+      </form>
+
+      <form class="adm-auth-form" id="adm-reset-password-form" hidden>
+        <input id="adm-reset-token" type="hidden">
+        <div class="adm-field">
+          <label for="adm-reset-password">New password</label>
+          <input id="adm-reset-password" type="password" autocomplete="new-password" required minlength="10" maxlength="128">
+        </div>
+        <div class="adm-field">
+          <label for="adm-reset-confirm">Confirm new password</label>
+          <input id="adm-reset-confirm" type="password" autocomplete="new-password" required minlength="10" maxlength="128">
+        </div>
+        <button class="adm-btn" type="submit">Reset password</button>
+      </form>
+
+    </div>
+  </section>
+
+  <div id="adm-app" hidden>
+  <header class="adm-top">
+    <div class="adm-brand">
+      <button id="adm-menu-toggle" class="adm-menu-btn" type="button" aria-label="Toggle menu" aria-expanded="false">&#9776;</button>
+      <div class="adm-brand-view" id="adm-brand-view">
+        <span class="logo gold" id="adm-brand-display">Jk.orchid</span>
+        <button id="adm-brand-edit-btn" class="adm-link-btn" type="button">Edit</button>
+      </div>
+      <form class="adm-name-form" id="adm-brand-form" hidden>
+        <label class="adm-sr" for="adm-brand-input">Website Name</label>
+        <input id="adm-brand-input" type="text" maxlength="40" required placeholder="Brand name">
+        <label class="adm-sr" for="adm-tag-input">Tagline</label>
+        <input id="adm-tag-input" class="adm-tag-input" type="text" maxlength="20" placeholder="Decor">
+        <button type="submit" class="adm-btn adm-btn-sm">Save</button>
+        <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="adm-brand-cancel">Cancel</button>
+      </form>
+    </div>
+    <div class="adm-top-actions">
+      <div class="adm-profile" id="adm-profile">
+        <img class="adm-profile-avatar" id="adm-top-profile-logo" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="" hidden>
+        <span class="adm-badge" id="adm-name-display">Admin</span>
+        <button class="adm-btn adm-btn-ghost adm-btn-sm" id="adm-logout" type="button">Log out</button>
+      </div>
+      <a class="adm-btn adm-btn-ghost adm-btn-sm" href="./index.html">Live Site</a>
+    </div>
+  </header>
+
+  <div class="adm-backdrop" id="adm-backdrop"></div>
+
+  <div class="adm-shell" id="adm-shell">
+    <aside class="adm-side" id="adm-side" aria-label="Admin menu">
+      <div class="adm-side-head">
+        <span>Menu</span>
+        <button type="button" class="adm-side-close" id="adm-side-close" aria-label="Close menu">&times;</button>
+      </div>
+
+      <nav class="adm-tabs" id="adm-tabs" aria-label="Primary admin sections">
+        <button type="button" class="adm-tab active" data-tab="overview">Overview</button>
+        <button type="button" class="adm-tab" data-tab="inquiries">Inquiries</button>
+        <button type="button" class="adm-tab" data-tab="categories">Decorations</button>
+        <button type="button" class="adm-tab" data-tab="about">About Us</button>
+        <button type="button" class="adm-tab" data-tab="reviews">Reviews</button>
+        <button type="button" class="adm-tab" data-tab="settings">Site Settings</button>
+      </nav>
+
+      <div class="adm-cat-nav-wrap">
+        <div class="adm-cat-nav-title">Categories</div>
+        <nav class="adm-tabs adm-cat-nav" id="adm-cat-menu" aria-label="Decoration categories"></nav>
+      </div>
+
+      <nav class="adm-tabs adm-profile-nav" aria-label="Admin profile">
+        <button type="button" class="adm-tab" data-tab="profile">Profile</button>
+      </nav>
+
+      <p class="adm-note">Changes save to browser storage and update the storefront immediately.</p>
+    </aside>
+
+    <main class="adm-main">
+      <div id="adm-toast" class="adm-toast" role="status" aria-live="polite"></div>
+
+      <!-- Overview -->
+      <section class="adm-panel active" id="tab-overview" aria-labelledby="ov-h">
+        <div class="adm-head">
+          <div>
+            <h1 id="ov-h">Dashboard Overview</h1>
+            <p class="adm-sub">Welcome, <strong id="ov-admin-name">Admin</strong>. Manage categories, media uploads, bookings, and reviews.</p>
+          </div>
+        </div>
+
+        <div class="adm-kpis">
+          <div class="adm-kpi">
+            <span>Total Inquiries</span>
+            <strong id="kpi-inquiries">0</strong>
+            <small id="kpi-new">0 new</small>
+          </div>
+          <div class="adm-kpi">
+            <span>Decoration Categories</span>
+            <strong id="kpi-categories">0</strong>
+            <small>Synced with menu bar</small>
+          </div>
+          <div class="adm-kpi">
+            <span>Client Reviews</span>
+            <strong id="kpi-reviews">0</strong>
+            <small id="kpi-rating">5.0 avg rating</small>
+          </div>
+          <div class="adm-kpi">
+            <span>WhatsApp Line</span>
+            <strong id="kpi-wa" class="adm-kpi-sm">-</strong>
+            <small>Active booking target</small>
+          </div>
+        </div>
+
+        <div class="adm-card">
+          <div class="adm-card-head">
+            <h2>Recent Inquiries</h2>
+            <button type="button" class="adm-link-btn" data-jump="inquiries">Manage all</button>
+          </div>
+          <div id="ov-recent"></div>
+        </div>
+      </section>
+
+      <!-- Inquiries -->
+      <section class="adm-panel" id="tab-inquiries" aria-labelledby="inq-h">
+        <div class="adm-head">
+          <div>
+            <h1 id="inq-h">Bookings &amp; Inquiries</h1>
+            <p class="adm-sub">Leads submitted from the Get In Touch form or added manually.</p>
+          </div>
+          <select id="inq-filter" class="adm-select" aria-label="Filter inquiries by status">
+            <option value="All">All Statuses</option>
+            <option value="New">New</option>
+            <option value="Contacted">Contacted</option>
+            <option value="Booked">Booked</option>
+          </select>
+        </div>
+
+        <form class="adm-card adm-form-grid" id="inq-add-form">
+          <h2 class="adm-full">Add Manual Inquiry</h2>
+          <div class="adm-field">
+            <label for="inq-name">Client Name</label>
+            <input id="inq-name" type="text" required maxlength="50" placeholder="e.g. Ananya &amp; Vikram">
+          </div>
+          <div class="adm-field">
+            <label for="inq-phone">Phone Number</label>
+            <input id="inq-phone" type="tel" required maxlength="16" placeholder="10-digit mobile">
+          </div>
+          <div class="adm-field">
+            <label for="inq-date">Event Date (optional)</label>
+            <input id="inq-date" type="date">
+          </div>
+          <div class="adm-field">
+            <label for="inq-status">Status</label>
+            <select id="inq-status">
+              <option value="New">New</option>
+              <option value="Contacted">Contacted</option>
+              <option value="Booked">Booked</option>
+            </select>
+          </div>
+          <div class="adm-field adm-full">
+            <label for="inq-msg">Notes / Requirements</label>
+            <textarea id="inq-msg" rows="2" maxlength="500" placeholder="Mandap theme, venue, budget notes..."></textarea>
+          </div>
+          <div class="adm-full">
+            <button type="submit" class="adm-btn">Add Inquiry</button>
+          </div>
+        </form>
+
+        <div id="inq-list" class="adm-list"></div>
+      </section>
+
+      <!-- Decorations (Categories) -->
+      <section class="adm-panel" id="tab-categories" aria-labelledby="cat-h">
+        <div class="adm-head">
+          <div>
+            <h1 id="cat-h">Decoration Categories</h1>
+            <p class="adm-sub">Add categories with a cover picture or video. New categories appear in the left menu bar automatically.</p>
+          </div>
+        </div>
+
+        <form class="adm-card adm-form-grid" id="cat-form">
+          <h2 class="adm-full">Add Decoration Category</h2>
+          <div class="adm-field">
+            <label for="cat-title">Category Title</label>
+            <input id="cat-title" type="text" required maxlength="40" placeholder="e.g. Floral Mandap">
+          </div>
+          <div class="adm-field adm-colors">
+            <div>
+              <label for="cat-c1">Color 1</label>
+              <input id="cat-c1" type="color" value="#f2d7a4">
+            </div>
+            <div>
+              <label for="cat-c2">Color 2</label>
+              <input id="cat-c2" type="color" value="#5c3311">
+            </div>
+          </div>
+          <div class="adm-field adm-full">
+            <label for="cat-media">Category Picture or Video (uploaded to browser storage)</label>
+            <input id="cat-media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm">
+            <div class="adm-media-options">
+              <div class="adm-field">
+                <label for="cat-media-aspect">Display aspect ratio</label>
+                <select id="cat-media-aspect" class="adm-select">
+                  <option value="auto">Original media size</option>
+                  <option value="16:9">Widescreen (16:9)</option>
+                  <option value="4:3">Standard (4:3)</option>
+                  <option value="3:2">Photo (3:2)</option>
+                  <option value="1:1">Square (1:1)</option>
+                  <option value="9:16">Portrait (9:16)</option>
+                  <option value="free">Free crop (any size)</option>
+                </select>
+                <div class="adm-ratio-picker" data-ratio-select="cat-media-aspect" role="group" aria-label="Category cover aspect ratio"></div>
+              </div>
+              <div class="adm-field">
+                <label for="cat-media-fit">Picture fit</label>
+                <select id="cat-media-fit" class="adm-select">
+                  <option value="cover">Fill frame (crop edges)</option>
+                  <option value="contain">Show full picture</option>
+                </select>
+              </div>
+            </div>
+            <div class="adm-preview" id="cat-media-preview" hidden></div>
+          </div>
+          <div class="adm-full adm-form-actions">
+            <button type="submit" class="adm-btn">Add Category</button>
+            <button type="button" class="adm-btn adm-btn-ghost" id="cat-media-clear" hidden>Clear Selected Media</button>
+          </div>
+        </form>
+
+        <div id="cat-list" class="adm-cat-grid"></div>
+      </section>
+
+      <!-- Single Category Detail & Item Uploads -->
+      <section class="adm-panel" id="tab-category-detail" aria-labelledby="cat-det-title">
+        <div class="adm-head">
+          <div>
+            <h1 id="cat-det-title">Category</h1>
+            <p class="adm-sub" id="cat-det-count">0 uploaded items</p>
+          </div>
+          <div class="adm-head-actions">
+            <button type="button" class="adm-btn" id="cat-item-add-btn">+ Add</button>
+          </div>
+        </div>
+
+        <div class="adm-card adm-cover-card">
+          <div class="adm-cover-box" id="cat-det-cover">
+            <div class="adm-cover-current" id="cat-det-cover-current"></div>
+            <div class="adm-preview" id="cat-det-cover-preview" hidden></div>
+          </div>
+          <div class="adm-cover-info">
+            <h2>Category Cover Picture / Video</h2>
+            <p class="adm-sub">Shown on the category card on the live website.</p>
+            <div class="adm-form-actions">
+              <label class="adm-btn adm-btn-sm" for="cat-det-cover-input">Upload Picture / Video</label>
+              <input id="cat-det-cover-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" hidden>
+              <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="cat-det-cover-clear">Use Gradient Only</button>
+            </div>
+            <div class="adm-media-options">
+              <div class="adm-field">
+                <label for="cat-det-cover-aspect">Display aspect ratio</label>
+                <select id="cat-det-cover-aspect" class="adm-select">
+                  <option value="auto">Original media size</option>
+                  <option value="16:9">Widescreen (16:9)</option>
+                  <option value="4:3">Standard (4:3)</option>
+                  <option value="3:2">Photo (3:2)</option>
+                  <option value="1:1">Square (1:1)</option>
+                  <option value="9:16">Portrait (9:16)</option>
+                  <option value="free">Free crop (any size)</option>
+                </select>
+                <div class="adm-ratio-picker" data-ratio-select="cat-det-cover-aspect" role="group" aria-label="Category cover aspect ratio"></div>
+              </div>
+              <div class="adm-field">
+                <label for="cat-det-cover-fit">Picture fit</label>
+                <select id="cat-det-cover-fit" class="adm-select">
+                  <option value="cover">Fill frame (crop edges)</option>
+                  <option value="contain">Show full picture</option>
+                </select>
+              </div>
+            </div>
+            <div class="adm-form-actions">
+              <button type="button" class="adm-btn adm-btn-sm" id="cat-det-cover-save">Save Cover</button>
+              <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="cat-det-cover-cancel" hidden>Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <form class="adm-card adm-form-grid" id="cat-item-form" hidden>
+          <h2 class="adm-full" id="cat-item-form-title"><span id="cat-item-form-action">Add Item to</span> <span id="cat-item-target-name">Category</span></h2>
+          <div class="adm-field">
+            <label for="item-name">Name</label>
+            <input id="item-name" type="text" required maxlength="60" placeholder="e.g. Royal Lotus Mandap">
+          </div>
+          <div class="adm-field" id="item-media-field">
+            <label for="item-media">Photos or Videos (up to 6)</label>
+            <input id="item-media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" multiple required>
+            <small class="adm-upload-help">Select multiple files to add photo carousel controls to this decoration.</small>
+          </div>
+          <div class="adm-field adm-full">
+            <label>Display sizing</label>
+            <div class="adm-media-options">
+              <div class="adm-field">
+                <label for="item-aspect">Aspect ratio</label>
+                <select id="item-aspect" class="adm-select">
+                  <option value="auto">Original media size</option>
+                  <option value="16:9">Widescreen (16:9)</option>
+                  <option value="4:3">Standard (4:3)</option>
+                  <option value="3:2">Photo (3:2)</option>
+                  <option value="1:1">Square (1:1)</option>
+                  <option value="9:16">Portrait (9:16)</option>
+                  <option value="free">Free crop (any size)</option>
+                </select>
+                <div class="adm-ratio-picker" data-ratio-select="item-aspect" role="group" aria-label="Gallery item aspect ratio"></div>
+              </div>
+              <div class="adm-field">
+                <label for="item-fit">Picture fit</label>
+                <select id="item-fit" class="adm-select">
+                  <option value="cover">Fill frame (crop edges)</option>
+                  <option value="contain">Show full picture</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="adm-field adm-full" id="item-preview-wrap" hidden>
+            <div class="adm-preview" id="item-preview"></div>
+            <small id="item-media-count" aria-live="polite"></small>
+          </div>
+          <div class="adm-full adm-form-actions">
+            <button type="button" class="adm-btn adm-btn-ghost" id="item-cancel-btn">Cancel</button>
+            <button type="submit" class="adm-btn" id="item-save-btn">Save</button>
+          </div>
+        </form>
+
+        <div id="cat-det-items" class="adm-cat-grid"></div>
+      </section>
+
+      <section class="adm-panel" id="tab-about" aria-labelledby="about-admin-h">
+        <div class="adm-head">
+          <div>
+            <h1 id="about-admin-h">About Us</h1>
+            <p class="adm-sub">Edit the About Us content displayed on the homepage.</p>
+          </div>
+        </div>
+
+        <form class="adm-card adm-form-grid" id="about-form">
+          <div class="adm-field adm-full">
+            <label for="about-admin-heading">Section title</label>
+            <input id="about-admin-heading" type="text" required maxlength="80">
+          </div>
+          <div class="adm-field adm-full">
+            <label for="about-admin-intro">Introduction</label>
+            <textarea id="about-admin-intro" required maxlength="600" rows="4"></textarea>
+            <small>Use {brand} to insert the current website name.</small>
+          </div>
+          <div class="adm-field adm-full">
+            <label for="about-admin-details">Additional text</label>
+            <textarea id="about-admin-details" required maxlength="500" rows="3"></textarea>
+          </div>
+          <div class="adm-full adm-form-actions">
+            <button type="submit" class="adm-btn">Save About Us</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Reviews -->
+      <section class="adm-panel" id="tab-reviews" aria-labelledby="rev-h">
+        <div class="adm-head">
+          <div>
+            <h1 id="rev-h">Client Reviews</h1>
+            <p class="adm-sub">Manage testimonials shown in the About Us carousel.</p>
+          </div>
+          <button type="button" class="adm-btn adm-btn-ghost" id="rev-reset-prompt">Reset Review Prompt Flag</button>
+        </div>
+
+        <form class="adm-card adm-form-grid" id="rev-form">
+          <h2 class="adm-full">Add Testimonial</h2>
+          <div class="adm-field">
+            <label for="rev-name">Client Name</label>
+            <input id="rev-name" type="text" required maxlength="50" placeholder="e.g. Divya &amp; Arjun">
+          </div>
+          <div class="adm-field">
+            <label for="rev-rating">Star Rating</label>
+            <select id="rev-rating">
+              <option value="5">5 Stars</option>
+              <option value="4">4 Stars</option>
+              <option value="3">3 Stars</option>
+              <option value="2">2 Stars</option>
+              <option value="1">1 Star</option>
+            </select>
+          </div>
+          <div class="adm-field adm-full">
+            <label for="rev-text">Review Text</label>
+            <textarea id="rev-text" rows="3" required maxlength="300" placeholder="Client feedback..."></textarea>
+          </div>
+          <div class="adm-full">
+            <button type="submit" class="adm-btn">Publish Review</button>
+          </div>
+        </form>
+
+        <div id="rev-list" class="adm-list"></div>
+      </section>
+
+      <!-- Settings -->
+      <section class="adm-panel" id="tab-settings" aria-labelledby="set-h">
+        <div class="adm-head">
+          <div>
+            <h1 id="set-h">Site Settings &amp; Backup</h1>
+            <p class="adm-sub">Use the sections below to manage owner profile, statistics, location, homepage content, brand and contact, design, and policies.</p>
+          </div>
+        </div>
+
+        <form class="adm-card adm-form-grid" id="set-form">
+          <nav class="adm-settings-nav adm-full" id="settings-subnav" role="tablist" aria-label="Site settings sections">
+            <button type="button" class="adm-settings-tab" id="settings-tab-owner" role="tab" data-settings-tab="owner" aria-controls="settings-panel-owner" aria-selected="true">Owner Profile</button>
+            <button type="button" class="adm-settings-tab" id="settings-tab-statistics" role="tab" data-settings-tab="statistics" aria-controls="settings-panel-statistics" aria-selected="false" tabindex="-1">Statistics</button>
+            <button type="button" class="adm-settings-tab" id="settings-tab-location" role="tab" data-settings-tab="location" aria-controls="settings-panel-location" aria-selected="false" tabindex="-1">Location</button>
+            <button type="button" class="adm-settings-tab" id="settings-tab-homepage" role="tab" data-settings-tab="homepage" aria-controls="settings-panel-homepage" aria-selected="false" tabindex="-1">Homepage</button>
+            <button type="button" class="adm-settings-tab" id="settings-tab-contact" role="tab" data-settings-tab="contact" aria-controls="settings-panel-contact" aria-selected="false" tabindex="-1">Brand &amp; Contact</button>
+            <button type="button" class="adm-settings-tab" id="settings-tab-design" role="tab" data-settings-tab="design" aria-controls="settings-panel-design" aria-selected="false" tabindex="-1">Design</button>
+            <button type="button" class="adm-settings-tab" id="settings-tab-policies" role="tab" data-settings-tab="policies" aria-controls="settings-panel-policies" aria-selected="false" tabindex="-1">Policies</button>
+          </nav>
+
+          <section class="adm-settings-section adm-full" id="settings-panel-design" data-settings-panel="design" role="tabpanel" aria-labelledby="settings-tab-design" hidden>
+            <h2 class="adm-full">Website Font &amp; Colors</h2>
+            <p class="adm-sub adm-full">Paste a font-family value or declaration and CSS color values. Save Settings to apply them site-wide.</p>
+          <div class="adm-field adm-full">
+            <label for="set-site-font">Font family</label>
+            <input id="set-site-font" type="text" maxlength="140" spellcheck="false" placeholder='e.g. "Lora", Georgia, serif'>
+            <small>Example: font-family: "Lora", Georgia, serif; Google Fonts are loaded automatically when available.</small>
+          </div>
+          <div class="adm-field">
+            <label for="set-site-primary-color">Primary color (buttons and links)</label>
+            <input id="set-site-primary-color" type="text" maxlength="80" spellcheck="false" placeholder="e.g. #5c3311 or rgb(92, 51, 17)">
+          </div>
+          <div class="adm-field">
+            <label for="set-site-accent-color">Accent color (highlights)</label>
+            <input id="set-site-accent-color" type="text" maxlength="80" spellcheck="false" placeholder="e.g. #d1a450 or hsl(39, 58%, 57%)">
+          </div>
+          <div class="adm-theme-preview adm-full" id="set-theme-preview" aria-live="polite">
+            <h3>Website design preview</h3>
+            <p>Wedding decorations made for your special day.</p>
+            <div class="adm-theme-preview-actions">
+              <button class="adm-theme-preview-button" type="button">Sample button</button>
+              <span class="adm-theme-preview-accent">Sample accent</span>
+            </div>
+          </div>
+          </section>
+
+          <section class="adm-settings-section adm-full" id="settings-panel-contact" data-settings-panel="contact" role="tabpanel" aria-labelledby="settings-tab-contact" hidden>
+            <h2 class="adm-full">Brand &amp; Contact</h2>
+          <div class="adm-field">
+            <label for="set-brand-name">Website Name (Brand Name)</label>
+            <input id="set-brand-name" type="text" required maxlength="40" placeholder="Jk.orchid">
+          </div>
+          <div class="adm-field">
+            <label for="set-brand-tag">Tagline (optional)</label>
+            <input id="set-brand-tag" type="text" maxlength="20" placeholder="Decor">
+          </div>
+          <div class="adm-field">
+            <label for="set-wa">WhatsApp URL</label>
+            <input id="set-wa" type="url" required placeholder="https://wa.me/919000000000">
+            <small>Enter a WhatsApp chat link with the business phone number.</small>
+          </div>
+          <div class="adm-field">
+            <label for="set-facebook">Facebook URL</label>
+            <input id="set-facebook" type="url" placeholder="https://facebook.com/yourpage">
+          </div>
+          <div class="adm-field">
+            <label for="set-ig">Instagram URL</label>
+            <input id="set-ig" type="url" placeholder="https://instagram.com/yourhandle">
+          </div>
+          <div class="adm-field">
+            <label for="set-gmail">Gmail address</label>
+            <input id="set-gmail" type="email" autocomplete="email" maxlength="254" placeholder="yourname@gmail.com">
+            <small>Customers can open a Gmail message to this address.</small>
+          </div>
+          <div class="adm-field">
+            <label for="set-p1">Primary Phone</label>
+            <input id="set-p1" type="text" required maxlength="20">
+          </div>
+          </section>
+
+          <section class="adm-settings-section adm-full" id="settings-panel-policies" data-settings-panel="policies" role="tabpanel" aria-labelledby="settings-tab-policies" hidden>
+            <h2 class="adm-full">Footer Policies</h2>
+            <p class="adm-sub adm-full">Open the policy pages linked in the website footer.</p>
+            <div class="adm-form-actions adm-full">
+              <a class="adm-btn adm-btn-ghost" href="./terms.html" target="_blank" rel="noopener noreferrer">View Terms &amp; Conditions</a>
+              <a class="adm-btn adm-btn-ghost" href="./privacy.html" target="_blank" rel="noopener noreferrer">View Privacy Policy</a>
+            </div>
+          </section>
+
+          <section class="adm-settings-section adm-full" id="settings-panel-homepage" data-settings-panel="homepage" role="tabpanel" aria-labelledby="settings-tab-homepage" hidden>
+            <h2 class="adm-full">Homepage Content</h2>
+          <div class="adm-field">
+            <label for="set-cta">Hero Button Label</label>
+            <input id="set-cta" type="text" required maxlength="40">
+          </div>
+          <div class="adm-field adm-full">
+            <label for="set-ht">Hero Headline</label>
+            <input id="set-ht" type="text" required maxlength="90">
+          </div>
+          <div class="adm-field adm-full">
+            <label for="set-hs">Hero Subtitle</label>
+            <input id="set-hs" type="text" required maxlength="160">
+          </div>
+          <div class="adm-field adm-full">
+            <label for="set-hero-video">Homepage Background Picture or Video</label>
+            <input id="set-hero-video" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm">
+            <p class="adm-sub">Choose a display ratio and fit, preview the media, then save to upload it (images up to 20 MB, videos up to 100 MB).</p>
+            <div class="adm-media-options">
+              <div class="adm-field">
+                <label for="set-hero-aspect">Aspect ratio</label>
+                <select id="set-hero-aspect" class="adm-select">
+                  <option value="auto">Original media size</option>
+                  <option value="16:9">Widescreen (16:9)</option>
+                  <option value="4:3">Standard (4:3)</option>
+                  <option value="3:2">Photo (3:2)</option>
+                  <option value="1:1">Square (1:1)</option>
+                  <option value="9:16">Portrait (9:16)</option>
+                  <option value="free">Free crop (any size)</option>
+                </select>
+                <div class="adm-ratio-picker" data-ratio-select="set-hero-aspect" role="group" aria-label="Homepage background aspect ratio"></div>
+              </div>
+              <div class="adm-field">
+                <label for="set-hero-fit">Picture fit</label>
+                <select id="set-hero-fit" class="adm-select">
+                  <option value="cover">Fill frame (crop edges)</option>
+                  <option value="contain">Show full picture</option>
+                </select>
+              </div>
+            </div>
+            <div class="adm-preview" id="set-hero-video-preview" hidden></div>
+            <div class="adm-preview" id="set-hero-video-pending-preview" hidden></div>
+            <div class="adm-form-actions">
+              <button type="button" class="adm-btn adm-btn-sm" id="set-hero-video-save" hidden>Save Background</button>
+              <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="set-hero-video-cancel" hidden>Cancel</button>
+            </div>
+            <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="set-hero-video-clear" hidden>Remove Background Media</button>
+          </div>
+          </section>
+
+          <section class="adm-settings-section adm-full" id="settings-panel-statistics" data-settings-panel="statistics" role="tabpanel" aria-labelledby="settings-tab-statistics" hidden>
+            <h2 class="adm-full">Homepage Statistics</h2>
+          <div class="adm-field">
+            <label for="set-y">Years Stat</label>
+            <input id="set-y" type="text" required maxlength="12">
+          </div>
+          <div class="adm-field">
+            <label for="set-e">Events Stat</label>
+            <input id="set-e" type="text" required maxlength="12">
+          </div>
+          <div class="adm-field">
+            <label for="set-happy">Happiness Stat</label>
+            <input id="set-happy" type="text" required maxlength="12">
+          </div>
+          </section>
+
+          <section class="adm-settings-section adm-full" id="settings-panel-owner" data-settings-panel="owner" role="tabpanel" aria-labelledby="settings-tab-owner">
+            <h2 class="adm-full">Homepage Owner Profile</h2>
+            <p class="adm-sub adm-full">These public details appear on the homepage and are separate from your admin login profile.</p>
+          <div class="adm-field">
+            <label for="set-owner-heading">Profile section title</label>
+            <input id="set-owner-heading" type="text" required maxlength="80">
+          </div>
+          <div class="adm-field">
+            <label for="set-owner-name">Owner name</label>
+            <input id="set-owner-name" type="text" required maxlength="60">
+          </div>
+          <div class="adm-field">
+            <label for="set-owner-role">Role</label>
+            <input id="set-owner-role" type="text" maxlength="60">
+          </div>
+          <div class="adm-field">
+            <label for="set-owner-degree">Education / degree</label>
+            <input id="set-owner-degree" type="text" maxlength="80">
+          </div>
+          <div class="adm-field adm-full">
+            <label for="set-owner-intro">Introduction</label>
+            <input id="set-owner-intro" type="text" maxlength="180">
+          </div>
+          <div class="adm-field adm-full">
+            <label for="set-owner-specialties">Specialties (comma-separated)</label>
+            <input id="set-owner-specialties" type="text" maxlength="500">
+            <small>Each comma-separated item appears as a specialty tag.</small>
+          </div>
+          <div class="adm-field adm-full">
+            <label for="set-owner-photo">Profile picture</label>
+            <input id="set-owner-photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+            <small>Choose a JPEG, PNG, WebP, or GIF image (20 MB maximum).</small>
+            <div class="adm-preview owner-profile-admin-preview" id="set-owner-photo-preview" hidden></div>
+            <div class="adm-preview owner-profile-admin-preview" id="set-owner-photo-pending-preview" hidden></div>
+            <div class="adm-form-actions">
+              <button type="button" class="adm-btn adm-btn-sm" id="set-owner-photo-save" hidden>Save Profile Picture</button>
+              <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="set-owner-photo-cancel" hidden>Cancel</button>
+            </div>
+            <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="set-owner-photo-clear" hidden>Remove Profile Picture</button>
+          </div>
+          </section>
+
+          <section class="adm-settings-section adm-full" id="settings-panel-location" data-settings-panel="location" role="tabpanel" aria-labelledby="settings-tab-location" hidden>
+            <h2 class="adm-full">Business Location</h2>
+            <p class="adm-sub adm-full">Click the map to place the location marker, or enter coordinates. Save Settings to show this map on the website.</p>
+          <div class="adm-field adm-full">
+            <label for="set-location-address">Address</label>
+            <input id="set-location-address" type="text" maxlength="240" autocomplete="address-line1" placeholder="Business address">
+          </div>
+          <div class="adm-field adm-full">
+            <label for="set-location-description">Location description</label>
+            <textarea id="set-location-description" maxlength="500" rows="3" placeholder="Describe your services or the area you cover"></textarea>
+          </div>
+          <div class="adm-field">
+            <label for="set-location-lat">Latitude</label>
+            <input id="set-location-lat" type="number" step="any" min="-85.0511" max="85.0511" placeholder="Click the map to select">
+          </div>
+          <div class="adm-field">
+            <label for="set-location-lng">Longitude</label>
+            <input id="set-location-lng" type="number" step="any" min="-180" max="180" placeholder="Click the map to select">
+          </div>
+          <div class="adm-full">
+            <div class="adm-location-map" id="set-location-map" role="region" aria-label="Click to mark the business location on the map"></div>
+            <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="set-location-clear">Clear Location</button>
+          </div>
+          </section>
+
+          <div class="adm-full">
+            <button type="submit" class="adm-btn">Save Settings</button>
+          </div>
+        </form>
+
+        <div class="adm-card adm-backup">
+          <h2>Data Backup &amp; Reset</h2>
+          <p class="adm-sub">Export your settings, categories, reviews, and inquiries as JSON or restore defaults.</p>
+          <div class="adm-backup-actions">
+            <button type="button" class="adm-btn adm-btn-ghost" id="bk-export">Export JSON</button>
+            <label class="adm-btn adm-btn-ghost" for="bk-import">Import JSON</label>
+            <input id="bk-import" type="file" accept="application/json" hidden>
+            <button type="button" class="adm-btn adm-btn-danger" id="bk-reset">Reset All to Defaults</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="adm-panel" id="tab-profile" aria-labelledby="profile-heading">
+        <div class="adm-head">
+          <div>
+            <h1 id="profile-heading">Admin Profile</h1>
+            <p class="adm-sub">Manage your profile picture, sign-in email, name, and password.</p>
+          </div>
+        </div>
+        <form class="adm-card adm-form-grid" id="adm-profile-form">
+          <div class="adm-profile-editor adm-full">
+            <img class="adm-profile-editor-avatar" id="adm-profile-logo-preview" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="Profile logo preview" hidden>
+            <div class="adm-field">
+              <label for="adm-profile-logo">Profile logo</label>
+              <input id="adm-profile-logo" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+              <small>PNG, JPEG, WebP, or GIF; maximum 1 MB.</small>
+              <button class="adm-btn adm-btn-ghost adm-btn-sm" id="adm-profile-logo-clear" type="button" hidden>Remove profile logo</button>
+            </div>
+          </div>
+          <div class="adm-field">
+            <label for="adm-profile-name">Admin name</label>
+            <input id="adm-profile-name" type="text" autocomplete="name" required maxlength="80">
+          </div>
+          <div class="adm-field">
+            <label for="adm-profile-email">Admin email</label>
+            <input id="adm-profile-email" type="email" autocomplete="email" required maxlength="254">
+          </div>
+          <div class="adm-field adm-full">
+            <h2>Change password</h2>
+            <p class="adm-sub">Leave the new password fields blank to keep your current password.</p>
+          </div>
+          <div class="adm-field">
+            <label for="adm-profile-current-password">Current password</label>
+            <input id="adm-profile-current-password" type="password" autocomplete="current-password" maxlength="128">
+          </div>
+          <div class="adm-field">
+            <label for="adm-profile-new-password">New password</label>
+            <input id="adm-profile-new-password" type="password" autocomplete="new-password" minlength="10" maxlength="128">
+          </div>
+          <div class="adm-field">
+            <label for="adm-profile-confirm-password">Confirm new password</label>
+            <input id="adm-profile-confirm-password" type="password" autocomplete="new-password" minlength="10" maxlength="128">
+          </div>
+          <div class="adm-full">
+            <button type="submit" class="adm-btn">Save Profile</button>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <dialog class="adm-crop-dialog" id="adm-image-crop-dialog" aria-labelledby="adm-crop-title">
+    <h2 id="adm-crop-title">Crop Picture</h2>
+    <p>A crop area is selected. Drag inside it to move it, or drag outside to draw a new area.</p>
+    <div class="adm-crop-stage" id="adm-crop-stage">
+      <img id="adm-crop-image" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="Picture crop selection">
+      <div class="adm-crop-blur" aria-hidden="true"></div>
+      <div class="adm-crop-blur" aria-hidden="true"></div>
+      <div class="adm-crop-blur" aria-hidden="true"></div>
+      <div class="adm-crop-blur" aria-hidden="true"></div>
+      <div class="adm-crop-selection" id="adm-crop-selection" hidden></div>
+    </div>
+    <div class="adm-form-actions">
+      <button type="button" class="adm-btn adm-btn-ghost" id="adm-crop-cancel">Cancel</button>
+      <button type="button" class="adm-btn" id="adm-crop-apply">Apply Crop</button>
+    </div>
+  </dialog>
+  </div>
+
+  <script type="module" src="./src/js/admin.js"></script>
+</body>
+</html>

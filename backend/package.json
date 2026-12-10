@@ -1,0 +1,21 @@
+{
+  "name": "shubh-mangalam-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Backend API and media upload server for Jk.orchid Decor",
+  "scripts": {
+    "start": "node --env-file=.env server.js",
+    "dev": "node --env-file=.env --watch server.js",
+    "admin:configure": "node --env-file=.env configure-admin.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.7.5",
+    "file-type": "^22.3.0",
+    "helmet": "^8.3.0",
+    "multer": "^2.0.2",
+    "nodemailer": "^10.6.4"
+  }
+}
