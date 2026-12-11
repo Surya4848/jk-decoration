@@ -8,8 +8,8 @@
     "dev": "vite --port 4173",
     "build": "vite build",
     "preview": "vite preview --port 4173",
-    "lint:html": "html-validate index.html admin.html",
-    "lint:js": "eslint src/js",
+    "lint:html": "html-validate index.html admin.html public/offline.html",
+    "lint:js": "eslint src/js public/offline-game.js public/sw.js",
     "check": "npm run lint:html && npm run lint:js"
   },
   "devDependencies": {

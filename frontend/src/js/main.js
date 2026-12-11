@@ -3,6 +3,7 @@ import "lenis/dist/lenis.css";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { initContactForm } from "./contact.js";
+import "./offline.js";
 import { initGallery } from "./gallery.js";
 import { getMediaRecord } from "./mediaDb.js";
 import { initReviews } from "./reviews.js";

@@ -21,16 +21,6 @@ const BUDGETS = [
   "Not decided yet",
 ];
 
-const STEPS = [
-  { key: "Category", question: "What would you like decorated?", type: "choice" },
-  { key: "Style", question: "Pick a style you like", type: "choice" },
-  { key: "Budget", question: "What's your estimated budget?", type: "choice", options: BUDGETS },
-  { key: "Name", question: "What's your name?", type: "text", placeholder: "Your name", autocomplete: "name" },
-  { key: "Wedding date", question: "When is the wedding?", type: "date", optional: true },
-  { key: "Details", question: "Anything else we should know?", type: "text", placeholder: "Optional", optional: true },
-  { key: "Mobile", question: "Last one: your mobile number?", type: "tel", placeholder: "10-digit number", autocomplete: "tel" },
-];
-
 function validatePhone(value) {
   return /^[6-9]\d{9}$/.test(value) ? "" : "Enter a valid 10-digit mobile number.";
 }
@@ -55,6 +45,20 @@ export function initContactForm() {
   const errorEl = document.getElementById("contact-error");
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const categories = getCategories();
+  const settings = getSettings();
+  const configuredBudgets = String(settings.contactBudgets || "").split("\n").map((item) => item.trim()).filter(Boolean);
+  const WIZARD_STEPS = [
+    { key: "Category", question: settings.contactCategoryQuestion || "What would you like decorated?", type: "choice" },
+    { key: "Style", question: settings.contactStyleQuestion || "Pick a style you like", type: "choice" },
+    { key: "Budget", question: settings.contactBudgetQuestion || "What's your estimated budget?", type: "choice", options: configuredBudgets.length ? configuredBudgets : BUDGETS },
+    { key: "Name", question: settings.contactNameQuestion || "What's your name?", type: "text", placeholder: "Your name", autocomplete: "name" },
+    { key: "Wedding date", question: settings.contactDateQuestion || "When is the wedding?", type: "date", optional: true },
+    { key: "Details", question: settings.contactDetailsQuestion || "Anything else we should know?", type: "text", placeholder: "Optional", optional: true },
+    { key: "Mobile", question: settings.contactMobileQuestion || "Last one: your mobile number?", type: "tel", placeholder: "10-digit number", autocomplete: "tel" },
+  ];
+  badge.textContent = settings.contactBadge || "Almost done!";
+  const eyebrow = document.querySelector("#contact .contact-eyebrow");
+  if (eyebrow) eyebrow.textContent = settings.contactEyebrow || "ONE QUESTION AT A TIME";
   const answers = [];
   let stepIndex = 0;
   let renderToken = 0;
@@ -69,10 +73,10 @@ export function initContactForm() {
   }
 
   function updateProgress() {
-    const complete = stepIndex >= STEPS.length;
-    stepLabel.textContent = complete ? "ALL DONE" : `STEP ${stepIndex + 1} OF ${STEPS.length}`;
-    progressFill.style.width = `${complete ? 100 : ((stepIndex + 1) / STEPS.length) * 100}%`;
-    badge.classList.toggle("on", stepIndex === STEPS.length - 1 && !complete);
+    const complete = stepIndex >= WIZARD_STEPS.length;
+    stepLabel.textContent = complete ? "ALL DONE" : `STEP ${stepIndex + 1} OF ${WIZARD_STEPS.length}`;
+    progressFill.style.width = `${complete ? 100 : ((stepIndex + 1) / WIZARD_STEPS.length) * 100}%`;
+    badge.classList.toggle("on", stepIndex === WIZARD_STEPS.length - 1 && !complete);
   }
 
   function typeQuestion(text, token, done) {
@@ -102,7 +106,7 @@ export function initContactForm() {
 
   function showStep() {
     const token = ++renderToken;
-    const step = STEPS[stepIndex];
+    const step = WIZARD_STEPS[stepIndex];
     updateProgress();
     errorEl.textContent = "";
     controls.className = "contact-controls";
@@ -215,7 +219,7 @@ export function initContactForm() {
   }
 
   function inquiryText() {
-    const lines = ["Wedding decoration enquiry", ...STEPS.map((step, index) =>
+    const lines = ["Wedding decoration enquiry", ...WIZARD_STEPS.map((step, index) =>
       answers[index] ? `${step.key}: ${answers[index]}` : ""
     )];
     return lines.filter(Boolean).join("\n");
@@ -235,24 +239,24 @@ export function initContactForm() {
   function showSummary() {
     updateProgress();
     errorEl.textContent = "";
-    question.textContent = `Looks good, ${answers[3]}?`;
+    question.textContent = `${settings.contactSummaryTitle || "Looks good"}, ${answers[3]}?`;
     controls.className = "contact-controls show";
     controls.replaceChildren();
 
     const summary = document.createElement("div");
     summary.className = "contact-summary";
-    STEPS.forEach((step, index) => summary.appendChild(createSummaryRow(step.key, answers[index] || "")));
+    WIZARD_STEPS.forEach((step, index) => summary.appendChild(createSummaryRow(step.key, answers[index] || "")));
 
     const actions = document.createElement("div");
     actions.className = "contact-actions";
     const send = document.createElement("button");
     send.type = "button";
     send.className = "contact-send";
-    send.textContent = "Confirm & Send on WhatsApp";
+    send.textContent = settings.contactConfirmLabel || "Confirm & Send on WhatsApp";
     const restart = document.createElement("button");
     restart.type = "button";
     restart.className = "contact-restart";
-    restart.textContent = "Start over";
+    restart.textContent = settings.contactRestartLabel || "Start over";
     actions.append(send, restart);
     controls.append(summary, actions);
 
@@ -261,7 +265,7 @@ export function initContactForm() {
     back.className = "contact-back";
     back.textContent = "Back";
     back.addEventListener("click", () => {
-      stepIndex = STEPS.length - 1;
+      stepIndex = WIZARD_STEPS.length - 1;
       showStep();
     });
     controls.appendChild(back);
@@ -304,7 +308,7 @@ export function initContactForm() {
 
   function advance() {
     stepIndex += 1;
-    if (stepIndex >= STEPS.length) showSummary();
+    if (stepIndex >= WIZARD_STEPS.length) showSummary();
     else showStep();
   }
 

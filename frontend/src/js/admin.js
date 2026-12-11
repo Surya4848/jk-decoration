@@ -1,5 +1,6 @@
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import "./offline.js";
 import { getMediaRecord } from "./mediaDb.js";
 import {
   addCategoryItem,
@@ -574,7 +575,19 @@ function updatePendingAspectCrop(inputId, container, aspectId, fitId) {
   manuallyCroppedUploadFiles.delete(inputId);
   renderPendingUploadPreview(container, inputId, file, aspectId, fitId, file);
 
-  const ratio = cropAspectRatio(document.getElementById(aspectId).value);
+  const selectedRatio = document.getElementById(aspectId).value;
+  if (selectedRatio === "free" && file.type.startsWith("image/")) {
+    openImageCropDialog(file, selectedRatio).then((croppedFile) => {
+      if (!croppedFile || pendingCropVersions.get(inputId) !== version) return;
+      manuallyCroppedUploadFiles.set(inputId, croppedFile);
+      renderPendingUploadPreview(container, inputId, croppedFile, aspectId, fitId, file);
+    }).catch((error) => {
+      notify(`Could not crop picture: ${error.message}`);
+    });
+    return;
+  }
+
+  const ratio = cropAspectRatio(selectedRatio);
   if (!ratio || !file.type.startsWith("image/")) return;
   centerCropFileToRatio(file, ratio).then((croppedFile) => {
     if (pendingCropVersions.get(inputId) !== version) return;
@@ -688,30 +701,60 @@ function renderAdminIdentity() {
   }
 }
 
-function renderCategoryMenu() {
-  const menuEl = document.getElementById("adm-cat-menu");
-  menuEl.innerHTML = "";
-  const categories = getCategories();
+function getVisibleCategories() {
+  const query = document.getElementById("adm-search-input").value.trim().toLocaleLowerCase();
+  return getCategories().filter((category) =>
+    !query || category.title.toLocaleLowerCase().includes(query)
+  );
+}
 
-  categories.forEach((cat) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "adm-tab";
-    if (activeTab === "category-detail" && activeCategoryId === cat.id) {
-      btn.classList.add("active");
-    }
+function renderSearchResults() {
+  const input = document.getElementById("adm-search-input");
+  const results = document.getElementById("adm-search-results");
+  const query = input.value.trim().toLocaleLowerCase();
+  results.replaceChildren();
 
-    const label = document.createElement("span");
-    label.textContent = cat.title;
+  if (!query) {
+    results.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+    return;
+  }
 
-    const count = document.createElement("span");
-    count.className = "adm-cat-pill";
-    count.textContent = String((cat.items || []).length);
+  const matches = getCategories().filter((category) =>
+    category.title.toLocaleLowerCase().includes(query)
+  );
+  if (!matches.length) {
+    const empty = document.createElement("div");
+    empty.className = "adm-search-empty";
+    empty.setAttribute("role", "option");
+    empty.setAttribute("aria-disabled", "true");
+    empty.textContent = "No matching decorations.";
+    results.appendChild(empty);
+  } else {
+    matches.forEach((category) => {
+      const result = document.createElement("button");
+      result.type = "button";
+      result.className = "adm-search-result";
+      result.setAttribute("role", "option");
+      result.setAttribute("aria-selected", "false");
+      const title = document.createElement("span");
+      title.textContent = category.title;
+      const count = document.createElement("span");
+      count.className = "adm-cat-pill";
+      count.textContent = `${(category.items || []).length} items`;
+      result.append(title, count);
+      result.addEventListener("click", () => {
+        input.value = "";
+        renderSearchResults();
+        renderCategories();
+        openCategoryDetail(category.id);
+      });
+      results.appendChild(result);
+    });
+  }
 
-    btn.append(label, count);
-    btn.addEventListener("click", () => openCategoryDetail(cat.id));
-    menuEl.appendChild(btn);
-  });
+  results.hidden = false;
+  input.setAttribute("aria-expanded", "true");
 }
 
 function switchTab(tabId) {
@@ -720,13 +763,12 @@ function switchTab(tabId) {
     activeCategoryId = null;
   }
   document.querySelectorAll("[data-tab]").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.tab === tabId);
+    btn.classList.toggle("active", btn.dataset.tab === (tabId === "category-detail" ? "categories" : tabId));
   });
   document.querySelectorAll(".adm-panel").forEach((panel) => {
     panel.classList.toggle("active", panel.id === `tab-${tabId}`);
   });
   if (tabId === "settings" && activeSettingsSection === "location") initializeLocationPicker();
-  renderCategoryMenu();
   if (!isDesktop()) {
     closeMobileDrawer();
   }
@@ -1241,11 +1283,25 @@ function renderInquiries() {
 function renderCategories() {
   const listEl = document.getElementById("cat-list");
   listEl.innerHTML = "";
-  const categories = getCategories();
+  const categories = getVisibleCategories();
+
+  if (!categories.length) {
+    const empty = document.createElement("div");
+    empty.className = "adm-card adm-empty";
+    empty.textContent = document.getElementById("adm-search-input").value.trim()
+      ? "No decoration categories match your search."
+      : "No decoration categories yet.";
+    listEl.appendChild(empty);
+    return;
+  }
 
   categories.forEach((cat, idx) => {
     const card = document.createElement("div");
     card.className = "adm-cat-card";
+    card.addEventListener("click", (event) => {
+      if (event.target.closest("button")) return;
+      openCategoryDetail(cat.id);
+    });
 
     const swatch = document.createElement("div");
     swatch.className = "adm-swatch";
@@ -1459,6 +1515,19 @@ function populateSettingsForm() {
   document.getElementById("set-ig").value = s.instagram;
   document.getElementById("set-gmail").value = s.gmail || "";
   document.getElementById("set-p1").value = s.phone1;
+  document.getElementById("set-contact-badge").value = s.contactBadge || "Almost done!";
+  document.getElementById("set-contact-eyebrow").value = s.contactEyebrow || "ONE QUESTION AT A TIME";
+  document.getElementById("set-contact-category-question").value = s.contactCategoryQuestion || "What would you like decorated?";
+  document.getElementById("set-contact-style-question").value = s.contactStyleQuestion || "Pick a style you like";
+  document.getElementById("set-contact-budget-question").value = s.contactBudgetQuestion || "What's your estimated budget?";
+  document.getElementById("set-contact-budgets").value = s.contactBudgets || "";
+  document.getElementById("set-contact-name-question").value = s.contactNameQuestion || "What's your name?";
+  document.getElementById("set-contact-date-question").value = s.contactDateQuestion || "When is the wedding?";
+  document.getElementById("set-contact-details-question").value = s.contactDetailsQuestion || "Anything else we should know?";
+  document.getElementById("set-contact-mobile-question").value = s.contactMobileQuestion || "Last one: your mobile number?";
+  document.getElementById("set-contact-summary-title").value = s.contactSummaryTitle || "Looks good";
+  document.getElementById("set-contact-confirm-label").value = s.contactConfirmLabel || "Confirm & Send on WhatsApp";
+  document.getElementById("set-contact-restart-label").value = s.contactRestartLabel || "Start over";
   document.getElementById("set-ht").value = s.heroTitle;
   document.getElementById("set-hs").value = s.heroSubtitle;
   document.getElementById("set-cta").value = s.heroCta;
@@ -1522,7 +1591,6 @@ function populateAdminProfileForm() {
 function renderAll() {
   applyDesignTheme(getSettings());
   renderAdminIdentity();
-  renderCategoryMenu();
   renderOverview();
   renderInquiries();
   renderCategories();
@@ -1878,12 +1946,38 @@ function bindEvents() {
       aspectRatio: selectedAspectRatio("cat-media-aspect"),
       objectFit: document.getElementById("cat-media-fit").value,
     });
+
     e.target.reset();
     document.getElementById("cat-c1").value = "#f2d7a4";
     document.getElementById("cat-c2").value = "#5c3311";
     clearCategoryPreview();
     renderAll();
-    notify(`Added "${title}" to Decorations and left menu.`);
+    notify(`Added "${title}" to Decorations.`);
+  });
+
+  const adminSearch = document.getElementById("adm-search-input");
+  adminSearch.addEventListener("input", () => {
+    renderSearchResults();
+    renderCategories();
+  });
+  adminSearch.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      adminSearch.value = "";
+      renderSearchResults();
+      renderCategories();
+    } else if (event.key === "ArrowDown") {
+      const firstResult = document.querySelector("#adm-search-results .adm-search-result");
+      if (firstResult) {
+        event.preventDefault();
+        firstResult.focus();
+      }
+    } else if (event.key === "Enter") {
+      const firstResult = document.querySelector("#adm-search-results .adm-search-result");
+      if (firstResult) {
+        event.preventDefault();
+        firstResult.click();
+      }
+    }
   });
 
   // Category detail: cover upload / clear
@@ -1944,6 +2038,8 @@ function bindEvents() {
     form.hidden = false;
     document.getElementById("item-name").focus();
   });
+
+  document.getElementById("cat-det-back").addEventListener("click", () => switchTab("categories"));
 
   document.getElementById("item-cancel-btn").addEventListener("click", hideAddItemForm);
 
@@ -2020,6 +2116,42 @@ function bindEvents() {
   });
 
   // Settings
+  const contactWizardForm = document.getElementById("contact-wizard-form");
+  contactWizardForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const saveButton = contactWizardForm.querySelector('button[type="submit"]');
+    saveButton.disabled = true;
+    saveButton.textContent = "Saving...";
+    try {
+      await saveSettings({
+        contactBadge: document.getElementById("set-contact-badge").value.trim(),
+        contactEyebrow: document.getElementById("set-contact-eyebrow").value.trim(),
+        contactCategoryQuestion: document.getElementById("set-contact-category-question").value.trim(),
+        contactStyleQuestion: document.getElementById("set-contact-style-question").value.trim(),
+        contactBudgetQuestion: document.getElementById("set-contact-budget-question").value.trim(),
+        contactBudgets: document.getElementById("set-contact-budgets").value.trim(),
+        contactNameQuestion: document.getElementById("set-contact-name-question").value.trim(),
+        contactDateQuestion: document.getElementById("set-contact-date-question").value.trim(),
+        contactDetailsQuestion: document.getElementById("set-contact-details-question").value.trim(),
+        contactMobileQuestion: document.getElementById("set-contact-mobile-question").value.trim(),
+        contactSummaryTitle: document.getElementById("set-contact-summary-title").value.trim(),
+        contactConfirmLabel: document.getElementById("set-contact-confirm-label").value.trim(),
+        contactRestartLabel: document.getElementById("set-contact-restart-label").value.trim(),
+      });
+      renderAll();
+      saveButton.textContent = "Saved ✓";
+      notify("Contact Wizard settings saved.");
+    } catch (error) {
+      saveButton.textContent = "Save failed";
+      notify(`Could not save Contact Wizard settings: ${error.message}`);
+    } finally {
+      saveButton.disabled = false;
+      window.setTimeout(() => {
+        saveButton.textContent = "Save Contact Wizard";
+      }, 2200);
+    }
+  });
+
   const settingsForm = document.getElementById("set-form");
   settingsForm.addEventListener("invalid", (e) => {
     const section = e.target.closest(".adm-settings-section");

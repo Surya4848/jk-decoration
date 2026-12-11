@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>Connection issue | Jk.orchid Decor</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #fbf4e6;
+      --ink: #3a2a12;
+      --muted: #8a7350;
+      --gold: #c9972b;
+      --wall: #f6e9c9;
+      --floor: #e6cf9a;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1d1608;
+        --ink: #f6e8c4;
+        --muted: #b9a171;
+        --wall: #2d2210;
+        --floor: #3a2c12;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; margin: 0; }
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      padding-top: max(16px, env(safe-area-inset-top));
+      padding-bottom: max(16px, env(safe-area-inset-bottom));
+      background: var(--bg);
+      color: var(--ink);
+      font-family: Georgia, "Times New Roman", serif;
+    }
+    .wrap { width: 100%; max-width: 440px; text-align: center; }
+    .code {
+      margin: 0 0 6px;
+      color: var(--gold);
+      font-size: 38px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      line-height: 1.1;
+    }
+    h1 { margin: 4px 0 6px; font-size: 25px; }
+    p {
+      max-width: 330px;
+      margin: 0 auto 14px;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.5;
+    }
+    #gc {
+      display: block;
+      width: 100%;
+      height: auto;
+      border: 2px solid var(--gold);
+      border-radius: 18px;
+      background: var(--wall);
+      cursor: pointer;
+      touch-action: none;
+    }
+    .hint { margin: 8px 0 18px; color: var(--muted); font-size: 12px; }
+    .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+    .btn {
+      padding: 12px 22px;
+      border: 2px solid var(--gold);
+      border-radius: 999px;
+      background: transparent;
+      color: var(--ink);
+      font: inherit;
+      font-size: 15px;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--gold); color: #fff; }
+    .btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="code">Connection issue</div>
+    <h1>This page is taking a little break</h1>
+    <p>We can’t reach the website right now. Check your connection, play a quick game, and try again.</p>
+    <canvas id="gc" width="400" height="300">Catch the flowers game. Use the arrow keys or drag to move the basket.</canvas>
+    <div class="hint">Drag the basket or use ← →. Catch flowers, balloons and diyas; avoid the scissors.</div>
+    <div class="actions">
+      <a class="btn btn-primary" href="./index.html">Back to home</a>
+      <button class="btn" id="re" type="button">Try again</button>
+    </div>
+  </main>
+  <script src="/offline-game.js" defer></script>
+</body>
+</html>

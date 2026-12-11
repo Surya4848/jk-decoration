@@ -100,13 +100,9 @@
         <button type="button" class="adm-tab" data-tab="categories">Decorations</button>
         <button type="button" class="adm-tab" data-tab="about">About Us</button>
         <button type="button" class="adm-tab" data-tab="reviews">Reviews</button>
+        <button type="button" class="adm-tab" data-tab="contact-wizard">Contact Wizard</button>
         <button type="button" class="adm-tab" data-tab="settings">Site Settings</button>
       </nav>
-
-      <div class="adm-cat-nav-wrap">
-        <div class="adm-cat-nav-title">Categories</div>
-        <nav class="adm-tabs adm-cat-nav" id="adm-cat-menu" aria-label="Decoration categories"></nav>
-      </div>
 
       <nav class="adm-tabs adm-profile-nav" aria-label="Admin profile">
         <button type="button" class="adm-tab" data-tab="profile">Profile</button>
@@ -116,6 +112,13 @@
     </aside>
 
     <main class="adm-main">
+      <div class="adm-global-search">
+        <label class="adm-field">
+          <span>Search decorations</span>
+          <input id="adm-search-input" type="search" autocomplete="off" placeholder="e.g. premium decoration, gold decoration" aria-autocomplete="list" aria-controls="adm-search-results" aria-expanded="false">
+        </label>
+        <div class="adm-search-results" id="adm-search-results" role="listbox" aria-label="Matching decoration categories" hidden></div>
+      </div>
       <div id="adm-toast" class="adm-toast" role="status" aria-live="polite"></div>
 
       <!-- Overview -->
@@ -213,7 +216,7 @@
         <div class="adm-head">
           <div>
             <h1 id="cat-h">Decoration Categories</h1>
-            <p class="adm-sub">Add categories with a cover picture or video. New categories appear in the left menu bar automatically.</p>
+            <p class="adm-sub">Choose a decoration to manage its photos and videos, or add a new category.</p>
           </div>
         </div>
 
@@ -277,6 +280,7 @@
             <p class="adm-sub" id="cat-det-count">0 uploaded items</p>
           </div>
           <div class="adm-head-actions">
+            <button type="button" class="adm-btn adm-btn-ghost" id="cat-det-back">Back to Decorations</button>
             <button type="button" class="adm-btn" id="cat-item-add-btn">+ Add</button>
           </div>
         </div>
@@ -436,6 +440,43 @@
         </form>
 
         <div id="rev-list" class="adm-list"></div>
+      </section>
+
+      <section class="adm-panel" id="tab-contact-wizard" aria-labelledby="contact-wizard-h">
+        <div class="adm-head">
+          <div>
+            <h1 id="contact-wizard-h">Contact Wizard Text</h1>
+            <p class="adm-sub">Review and edit the text shown in the contact card on the homepage.</p>
+          </div>
+        </div>
+
+        <form class="adm-card adm-form-grid" id="contact-wizard-form">
+          <div class="adm-field">
+            <label for="set-contact-badge">Progress badge</label>
+            <input id="set-contact-badge" type="text" maxlength="40">
+          </div>
+          <div class="adm-field">
+            <label for="set-contact-eyebrow">Card eyebrow</label>
+            <input id="set-contact-eyebrow" type="text" maxlength="80">
+          </div>
+          <div class="adm-field"><label for="set-contact-category-question">Step 1 question</label><input id="set-contact-category-question" type="text" maxlength="120"></div>
+          <div class="adm-field"><label for="set-contact-style-question">Step 2 question</label><input id="set-contact-style-question" type="text" maxlength="120"></div>
+          <div class="adm-field"><label for="set-contact-budget-question">Step 3 question</label><input id="set-contact-budget-question" type="text" maxlength="120"></div>
+          <div class="adm-field adm-full">
+            <label for="set-contact-budgets">Budget options (one per line)</label>
+            <textarea id="set-contact-budgets" rows="5" maxlength="600"></textarea>
+          </div>
+          <div class="adm-field"><label for="set-contact-name-question">Step 4 question</label><input id="set-contact-name-question" type="text" maxlength="120"></div>
+          <div class="adm-field"><label for="set-contact-date-question">Step 5 question</label><input id="set-contact-date-question" type="text" maxlength="120"></div>
+          <div class="adm-field"><label for="set-contact-details-question">Step 6 question</label><input id="set-contact-details-question" type="text" maxlength="120"></div>
+          <div class="adm-field"><label for="set-contact-mobile-question">Step 7 question</label><input id="set-contact-mobile-question" type="text" maxlength="120"></div>
+          <div class="adm-field"><label for="set-contact-summary-title">Summary heading prefix</label><input id="set-contact-summary-title" type="text" maxlength="60"></div>
+          <div class="adm-field"><label for="set-contact-confirm-label">Confirm button text</label><input id="set-contact-confirm-label" type="text" maxlength="80"></div>
+          <div class="adm-field"><label for="set-contact-restart-label">Restart button text</label><input id="set-contact-restart-label" type="text" maxlength="80"></div>
+          <div class="adm-full">
+            <button type="submit" class="adm-btn">Save Contact Wizard</button>
+          </div>
+        </form>
       </section>
 
       <!-- Settings -->

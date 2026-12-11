@@ -74,6 +74,19 @@ export const DEFAULT_SETTINGS = {
   ownerPhotoUrl: "",
   ownerPhotoId: "",
   locationDescription: "We create custom wedding and event decorations in Kalasapakkam and nearby areas. Use the map to explore the location or get directions.",
+  contactBadge: "Almost done!",
+  contactEyebrow: "ONE QUESTION AT A TIME",
+  contactCategoryQuestion: "What would you like decorated?",
+  contactStyleQuestion: "Pick a style you like",
+  contactBudgetQuestion: "What's your estimated budget?",
+  contactNameQuestion: "What's your name?",
+  contactDateQuestion: "When is the wedding?",
+  contactDetailsQuestion: "Anything else we should know?",
+  contactMobileQuestion: "Last one: your mobile number?",
+  contactBudgets: "Under ₹50,000\n₹50,000 – ₹1,00,000\n₹1,00,000 – ₹2,00,000\n₹2,00,000 and above\nNot decided yet",
+  contactSummaryTitle: "Looks good",
+  contactConfirmLabel: "Confirm & Send on WhatsApp",
+  contactRestartLabel: "Start over",
 };
 
 export function getDefaultDb() {

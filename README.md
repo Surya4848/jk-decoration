@@ -36,6 +36,7 @@ npm run check   # Validate HTML (index.html, admin.html) & lint JS
 npm run dev     # Start Vite dev server with /api and /uploads proxied to :3001
 npm run build   # Build production bundle into frontend/dist/
 ```
+- After a first visit while online, the service worker caches an offline connection page and its mini-game. If a later page navigation fails or the browser goes offline, the cached page is shown; service workers require HTTPS (localhost is supported for development).
 - The admin panel is login-only. Provision the admin from the backend before signing in; for remote deployment, protect backend access and set `ADMIN_SETUP_KEY` before starting the server. Serve the site over HTTPS in production.
 - In **Admin Panel → Site Settings**, paste a CSS `font-family` value (for example `font-family: "Lora", Georgia, serif;`) and CSS color values such as `#7a1c24`. Preview the changes, then select **Save Settings** to apply them across the storefront and admin panel. Google Fonts load when available.
 - In the admin upload sections, picture previews show the full image first. Selecting a preset ratio center-crops the actual picture; use **Crop** to adjust the area or **Free crop** for any shape. The top-right **×** removes the pending upload. Confirm to upload; videos remain uncropped. Homepage background media can be up to 100 MB.

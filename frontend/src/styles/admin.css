@@ -308,27 +308,65 @@
   transition: background 0.2s, color 0.2s, border-color 0.2s;
 }
 
-.adm-cat-nav-wrap {
+.adm-global-search {
+  position: relative;
+  z-index: 4;
+  width: min(100%, 520px);
+}
+
+.adm-global-search .adm-field {
+  gap: 6px;
+}
+
+.adm-search-results {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
   display: grid;
-  gap: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
+  max-height: min(45vh, 360px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--adm-radius-control);
+  background: var(--card);
+  box-shadow: var(--shadow);
 }
 
-.adm-cat-nav-title {
-  font-size: var(--adm-text-xs);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.adm-search-results[hidden] {
+  display: none;
+}
+
+.adm-search-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font: 500 var(--adm-text-sm) var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.adm-search-result:hover,
+.adm-search-result:focus-visible {
+  background: rgba(209, 164, 80, 0.12);
+}
+
+.adm-search-result:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+
+.adm-search-empty {
   color: var(--muted);
-  padding-inline: 4px;
-}
-
-.adm-cat-nav .adm-tab > :first-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: var(--adm-text-sm);
 }
 
 .adm-cat-pill {
@@ -1073,6 +1111,7 @@
   box-shadow: var(--shadow);
   display: grid;
   align-content: start;
+  cursor: pointer;
 }
 
 .adm-swatch {
