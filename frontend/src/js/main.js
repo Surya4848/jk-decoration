@@ -43,6 +43,9 @@ function applyLocationSettings(settings) {
       scrollWheelZoom: false,
       attributionControl: false,
     }).setView(coordinates, 15);
+    const mapContainer = locationMap.getContainer();
+    mapContainer.style.isolation = "isolate";
+    mapContainer.style.zIndex = "0";
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',

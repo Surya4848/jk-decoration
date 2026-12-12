@@ -153,18 +153,19 @@
       </div>
     </section>
 
-    <section id="contact" aria-label="Wedding decoration enquiry">
-      <div class="contact-wizard">
-        <div class="contact-card">
-          <div class="contact-badge" id="contact-badge">Almost done!</div>
-          <div class="contact-eyebrow">ONE QUESTION AT A <b>TIME</b></div>
-          <div class="contact-step" id="contact-step" aria-live="polite"></div>
-          <div class="contact-progress" aria-hidden="true"><span id="contact-progress-fill"></span></div>
-          <h2 class="contact-question" id="contact-question" aria-live="polite">Tell us about your celebration</h2>
-          <div class="contact-controls" id="contact-controls"></div>
-          <p class="contact-error" id="contact-error" role="alert" aria-live="polite"></p>
+    <section id="contact" aria-labelledby="contact-title">
+      <h2 id="contact-title" class="sr-only">Get In Touch</h2>
+      <form id="f" class="wizard" novalidate>
+        <p class="wz-kicker">One question at a time</p>
+        <p class="wz-step" id="wz-step" aria-live="polite">Step 1 of 7</p>
+        <div class="wz-progress" aria-hidden="true"><span id="wz-bar"></span></div>
+        <div class="wz-body" id="wz-body"></div>
+        <p class="wz-error" id="wz-error" role="alert"></p>
+        <div class="wz-nav">
+          <button type="button" class="wz-back" id="wz-back" hidden>Back</button>
+          <button type="submit" class="btn wz-next" id="wz-next">Next</button>
         </div>
-      </div>
+      </form>
     </section>
   </main>
 
