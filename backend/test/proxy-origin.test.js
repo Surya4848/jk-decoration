@@ -1,20 +1,14 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { test } from "node:test";
 
-const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "shubh-mangalam-proxy-origin-"));
 const frontendOrigin = "https://jk-decoration.vercel.app";
 process.env.NODE_ENV = "test";
 process.env.PORT = "3001";
 process.env.TRUST_PROXY = "1";
 process.env.PUBLIC_ORIGIN = frontendOrigin;
 process.env.ADMIN_SETUP_KEY = "";
-process.env.ADMIN_AUTH_FILE = path.join(tempDir, "admin-auth.json");
-process.env.DB_DIR = path.join(tempDir, "data");
-process.env.UPLOADS_DIR = path.join(tempDir, "uploads");
 
+const { closeDb } = await import("../db.js");
 const { app } = await import("../server.js");
 
 test("login accepts the configured Vercel origin through Render and rejects other origins", async (t) => {
@@ -25,7 +19,7 @@ test("login accepts the configured Vercel origin through Render and rejects othe
     await new Promise((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));
     });
-    fs.rmSync(tempDir, { recursive: true, force: true });
+    await closeDb();
   });
 
   const forwardedHeaders = {

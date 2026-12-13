@@ -7,6 +7,10 @@ const backendDir = path.resolve(import.meta.dirname, "..");
 
 function importConfig(overrides) {
   const env = { ...process.env, ...overrides };
+  if (env.NODE_ENV === "production") {
+    if (!("MONGODB_URI" in overrides)) env.MONGODB_URI = "mongodb://test.invalid/decoration";
+    if (!("CLOUDINARY_URL" in overrides)) env.CLOUDINARY_URL = "cloudinary://test:test@test";
+  }
   for (const key of ["TRUST_PROXY", "PUBLIC_ORIGIN", "TLS_KEY_PATH", "TLS_CERT_PATH", "ADMIN_SETUP_KEY"]) {
     if (!(key in overrides)) delete env[key];
   }
@@ -66,4 +70,26 @@ test("production defaults to an externally reachable host with a trusted proxy",
   });
   assert.equal(production.status, 0, production.stderr);
   assert.equal(JSON.parse(production.stdout).host, "0.0.0.0");
+});
+
+test("production requires MongoDB and Cloudinary configuration", () => {
+  const missingMongo = importConfig({
+    NODE_ENV: "production",
+    PORT: "3010",
+    TRUST_PROXY: "1",
+    PUBLIC_ORIGIN: "https://example.test",
+    MONGODB_URI: "",
+  });
+  assert.notEqual(missingMongo.status, 0);
+  assert.match(missingMongo.stderr, /MONGODB_URI must be configured/);
+
+  const missingCloudinary = importConfig({
+    NODE_ENV: "production",
+    PORT: "3010",
+    TRUST_PROXY: "1",
+    PUBLIC_ORIGIN: "https://example.test",
+    CLOUDINARY_URL: "",
+  });
+  assert.notEqual(missingCloudinary.status, 0);
+  assert.match(missingCloudinary.stderr, /CLOUDINARY_URL must be configured/);
 });

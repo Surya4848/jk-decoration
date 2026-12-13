@@ -9,23 +9,37 @@ Full-stack wedding & event decorations web application with a storefront (`index
 ```bash
 cd backend
 npm install
-npm test    # Run admin authentication tests
+npm test    # Run the backend test suite
 npm start
 ```
 
-The backend loads `backend/.env` when started with these npm scripts. Copy `backend/.env.example` to `backend/.env` and keep the latter private; it is Git-ignored. The admin panel is for signing in and does not create accounts. Provision the first admin from the backend using the command below.
+The backend loads `backend/.env` when started with these npm scripts. Copy `backend/.env.example` to `backend/.env` and keep the latter private; it is Git-ignored. Configure `MONGODB_URI` and `CLOUDINARY_URL` before starting the backend. Website data and admin authentication use MongoDB Atlas (`decoration.website_data`); uploaded media is stored in Cloudinary. The Admin Panel remains login-only; account setup uses the existing protected `/api/auth/setup` endpoint or the explicit backend command below (no setup page was added).
 
-To configure or replace the admin login from `backend/.env`, set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` there, then run `npm run admin:configure` from `backend`. This explicit command replaces the current account; the password is stored as a salted hash in ignored runtime data. The live server removes those variables from its process environment. Use a unique password of at least 10 characters, and never commit `.env`.
+To explicitly configure or replace the admin login, set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in the private `.env`, then run `npm run admin:configure` from `backend`. This command writes only a salted scrypt hash to MongoDB and clears active sessions. The live server removes these variables from its process environment. Use a unique password of at least 10 characters, and never commit `.env`.
 
 ### Security and deployment
 
-- Production startup requires `NODE_ENV=production`, an HTTPS `PUBLIC_ORIGIN`, `DB_DIR` set to the persistent disk mount root, an absolute `ADMIN_AUTH_FILE` inside that root, and either both TLS certificate paths or a configured trusted `TRUST_PROXY`. For Render behind its reverse proxy, mount the disk at `/var/data` and set `DB_DIR=/var/data`, `ADMIN_AUTH_FILE=/var/data/admin-auth.json`, `HOST=0.0.0.0`, `TRUST_PROXY=1`, and `PUBLIC_ORIGIN=https://jk-decoration.vercel.app`; uploads default to `/var/data/uploads`, and Render provides `PORT`. The backend verifies the mount before using it, never creates or changes permissions on the mount root, and fails startup rather than falling back to temporary storage. Do not trust arbitrary forwarded headers. The backend binds to `127.0.0.1` in development and `0.0.0.0` in production by default.
-- Admin writes require a same-origin request and a per-session CSRF token. Sessions use `HttpOnly`, `SameSite=Strict`, and production-only `Secure` cookies, expire after 12 hours, and are invalidated when credentials change. HTTPS/HSTS must also be configured on the public proxy or static frontend host.
+- Production requires `NODE_ENV=production`, `MONGODB_URI`, `CLOUDINARY_URL`, an HTTPS `PUBLIC_ORIGIN`, and either both TLS certificate paths or a trusted `TRUST_PROXY`. On Render, set `HOST=0.0.0.0`, `TRUST_PROXY=1`, and `PUBLIC_ORIGIN=https://jk-decoration.vercel.app`; Render provides `PORT`. `DB_DIR`/`UPLOADS_DIR` are optional and only needed to serve old `/uploads/...` files while they are retained. The app does not fall back to JSON or temporary website storage if MongoDB is unavailable. Do not trust arbitrary forwarded headers. The backend binds to `127.0.0.1` in development and `0.0.0.0` in production by default. Use Node.js 20.19 or newer.
+- Admin writes require a same-origin request and a per-session CSRF token. Session and one-time reset-token digests are stored in MongoDB with expiry; cookies remain `HttpOnly`, `SameSite=Strict`, and production-only `Secure`, and sessions expire after 12 hours or when credentials change. HTTPS/HSTS must also be configured on the public proxy or static frontend host.
 - API responses use Helmet headers; the Vite dev/preview servers set frontend CSP and related headers. For any other static hosting provider, configure equivalent CSP, `frame-ancestors`, `Referrer-Policy`, `X-Content-Type-Options`, and HSTS headers at that host.
 - Same-origin requests are enforced and CORS is not enabled. API and authentication rate limits use an in-memory store; use a shared rate-limit store before running multiple backend instances. Security events are emitted as structured JSON to stdout without credentials; forward logs to a protected monitoring service and apply a retention policy.
-- The database is a local JSON file, not SQL, so parameterized SQL queries do not apply. Writes are atomic and data/auth files are private on POSIX systems; keep `backend/data` and `backend/uploads` outside public/static hosting and protect the Windows directory ACLs. Back up the data securely.
-- Uploads accept JPEG, PNG, WebP, GIF, MP4, or WebM, verify file signatures, cap images at 20 MB and videos at 100 MB. Password reset uses single-use 15-minute tokens; configure SMTP settings in `.env` before enabling email reset in production.
+- MongoDB uses one typed document per site record in `decoration.website_data`; the admin record retains scrypt salt/hash and never stores a plaintext password. Use Atlas backups and restrict database/network access. The legacy JSON files are only migration inputs and are not used as a runtime fallback.
+- Uploads accept JPEG, PNG, WebP, GIF, MP4, or WebM, verify file signatures, cap images at 20 MB and videos at 100 MB. New uploads and deletions use Cloudinary; old local media remains available through `/uploads` while retained. Password reset uses single-use 15-minute tokens; configure SMTP settings in `.env` before enabling email reset in production.
 - The backend uses only one local process by default. It does not configure a database encryption key or external log service; deployments handling sensitive customer data should use encrypted storage/backups and managed monitoring.
+
+### Migrating existing JSON and uploads
+
+Back up the actual Render JSON database, admin auth file, and uploads before migration; the files in a local checkout may not match the live service. Keep the originals unchanged until post-cutover verification. The migration command is a dry run unless `--apply` is passed, validates all referenced upload files before uploading, deduplicates media by source filename, and reports aggregate counts only. Supplying `--auth-file` imports the existing salted hash; without it, no admin account is created.
+
+```powershell
+cd backend
+npm run migrate:json -- --source-db "D:\backup\db.json" --source-uploads "D:\backup\uploads"
+npm run migrate:json -- --source-db "D:\backup\db.json" --source-uploads "D:\backup\uploads" --auth-file "D:\backup\admin-auth.json" --apply
+```
+
+For the previous Render disk layout, run the equivalent command in Render Shell with the old files still present: `--source-db /var/data/db.json --source-uploads /var/data/uploads --auth-file /var/data/admin-auth.json`. Omit `--auth-file` if no recoverable admin file exists; the migration never creates an account.
+
+Set `MONGODB_URI` and `CLOUDINARY_URL` privately in the environment before applying. Freeze site writes for the final import. If the target collection already has site data, the tool refuses to overwrite it unless `--replace-state` is explicitly added after verifying a backup. The migration is repeatable with deterministic Cloudinary IDs; it never deletes source JSON or media files. Verify the API and media before resuming writes.
 
 ### 2. Start the Frontend (`http://localhost:4173`)
 

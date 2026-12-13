@@ -1,7 +1,10 @@
-import fs from "node:fs";
+import fs from "node:fs/promises";
+import fsSync from "node:fs";
 import http from "node:http";
 import https from "node:https";
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import os from "node:os";
+import path from "node:path";
+import { timingSafeEqual } from "node:crypto";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
 import { fileTypeFromFile } from "file-type";
@@ -22,23 +25,27 @@ import {
   updateAdminProfile,
 } from "./auth.js";
 import {
-  clearAllUploads,
-  deleteUploadFile,
-  ensureStorage,
+  connectDb,
+  closeDb,
   getDefaultDb,
+  getCollection,
   readDb,
-  UPLOADS_DIR,
-  writeDb,
+  updateDb,
 } from "./db.js";
 import { config } from "./config.js";
 import { isMailerConfigured, sendPasswordResetEmail } from "./mailer.js";
+import {
+  deleteOrQueueCloudinaryMedia,
+  isCloudinaryConfigured,
+  retryCloudinaryDeletions,
+  uploadMedia,
+} from "./cloudinary.js";
 
 delete process.env.ADMIN_NAME;
 delete process.env.ADMIN_EMAIL;
 delete process.env.ADMIN_PASSWORD;
 
-ensureStorage();
-readDb();
+await connectDb(config.mongoUri);
 
 const app = express();
 app.set("trust proxy", config.trustProxy);
@@ -46,6 +53,13 @@ app.set("trust proxy", config.trustProxy);
 app.disable("x-powered-by");
 app.use(helmet());
 app.use(express.json({ limit: "2mb" }));
+
+const LEGACY_UPLOADS_DIR = path.resolve(
+  process.env.UPLOADS_DIR
+    || (process.env.DB_DIR
+      ? path.join(process.env.DB_DIR, "uploads")
+      : path.join(import.meta.dirname, "uploads")),
+);
 
 function logSecurityEvent(req, event) {
   console.warn(JSON.stringify({
@@ -55,6 +69,13 @@ function logSecurityEvent(req, event) {
     method: req.method,
     path: req.path,
   }));
+}
+
+function authErrorResponse(res, error) {
+  const status = error?.name?.startsWith("Mongo") ? 503 : 400;
+  res.status(status).json({
+    error: status === 503 ? "Authentication service is temporarily unavailable." : error.message,
+  });
 }
 
 const isSafeMethod = (method) => ["GET", "HEAD", "OPTIONS"].includes(method);
@@ -146,7 +167,16 @@ app.use("/api/auth", (_req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
-app.use("/uploads", express.static(UPLOADS_DIR));
+app.use("/uploads", express.static(LEGACY_UPLOADS_DIR));
+
+if (isCloudinaryConfigured()) {
+  const cleanupTimer = setInterval(() => {
+    retryCloudinaryDeletions().catch((error) => {
+      console.error("Cloudinary deletion worker failed.", error instanceof Error ? error.message : "unknown error");
+    });
+  }, 60 * 1000);
+  cleanupTimer.unref();
+}
 
 function cookieValue(req, name) {
   const item = String(req.headers.cookie || "")
@@ -160,9 +190,9 @@ function sessionToken(req) {
   return cookieValue(req, "smd_admin");
 }
 
-function requireAdmin(req, res, next) {
+async function requireAdmin(req, res, next) {
   const token = sessionToken(req);
-  if (!isAdminSessionValid(token)) {
+  if (!await isAdminSessionValid(token)) {
     logSecurityEvent(req, "admin_auth_rejected");
     res.status(401).json({ error: "Admin login required." });
     return;
@@ -170,7 +200,7 @@ function requireAdmin(req, res, next) {
   if (!isSafeMethod(req.method)) {
     const csrfHeader = req.get("x-csrf-token") || "";
     const csrfCookie = cookieValue(req, "smd_csrf");
-    if (!csrfHeader || csrfHeader !== csrfCookie || !isAdminCsrfTokenValid(token, csrfHeader)) {
+    if (!csrfHeader || csrfHeader !== csrfCookie || !await isAdminCsrfTokenValid(token, csrfHeader)) {
       logSecurityEvent(req, "csrf_rejected");
       res.status(403).json({ error: "CSRF validation failed." });
       return;
@@ -265,13 +295,6 @@ function validSetupKey(req, value) {
   return actualBytes.length === expectedBytes.length && timingSafeEqual(actualBytes, expectedBytes);
 }
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
-  filename: (_req, file, cb) => {
-    cb(null, `${randomUUID()}${SAFE_MEDIA_TYPES[file.mimetype]?.extension || ""}`);
-  },
-});
-
 const SAFE_MEDIA_TYPES = {
   "image/jpeg": { extension: ".jpg", category: "image" },
   "image/png": { extension: ".png", category: "image" },
@@ -281,7 +304,7 @@ const SAFE_MEDIA_TYPES = {
   "video/webm": { extension: ".webm", category: "video" },
 };
 const upload = multer({
-  storage,
+  dest: os.tmpdir(),
   limits: { fileSize: 100 * 1024 * 1024, files: 6 },
   fileFilter: (_req, file, cb) => {
     const ok = Boolean(SAFE_MEDIA_TYPES[file.mimetype]);
@@ -293,8 +316,74 @@ function requestUploads(req) {
   return Array.isArray(req.files) ? req.files : req.file ? [req.file] : [];
 }
 
-function deleteRequestUploads(req) {
-  requestUploads(req).forEach((file) => deleteUploadFile(`/uploads/${file.filename}`));
+async function deleteRequestUploads(req) {
+  await Promise.all(requestUploads(req).map(async (file) => {
+    try {
+      await fs.unlink(file.path);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }));
+}
+
+function mediaReference(media) {
+  return {
+    mediaUrl: media?.mediaUrl || "",
+    cloudinaryPublicId: media?.cloudinaryPublicId || "",
+    cloudinaryResourceType: media?.cloudinaryResourceType || "image",
+  };
+}
+
+function categoryMediaReference(category) {
+  return {
+    mediaUrl: category?.coverMediaUrl || "",
+    cloudinaryPublicId: category?.coverMediaCloudinaryPublicId || "",
+    cloudinaryResourceType: category?.coverMediaCloudinaryResourceType || "image",
+  };
+}
+
+function settingsMediaReference(settings, prefix) {
+  return {
+    mediaUrl: settings?.[`${prefix}Url`] || "",
+    cloudinaryPublicId: settings?.[`${prefix}CloudinaryPublicId`] || "",
+    cloudinaryResourceType: settings?.[`${prefix}CloudinaryResourceType`] || "image",
+  };
+}
+
+function itemMediaReferences(item) {
+  const media = Array.isArray(item?.media) && item.media.length ? item.media : [item || {}];
+  return media.map(mediaReference);
+}
+
+async function deleteCloudinaryReferences(references) {
+  const unique = new Map();
+  for (const reference of references) {
+    if (reference?.cloudinaryPublicId) {
+      unique.set(reference.cloudinaryPublicId, reference.cloudinaryResourceType || "image");
+    }
+  }
+  for (const [publicId, resourceType] of unique) {
+    await deleteOrQueueCloudinaryMedia(publicId, resourceType);
+  }
+}
+
+async function saveRequestUploads(req) {
+  const saved = [];
+  try {
+    for (const file of requestUploads(req)) {
+      const uploaded = await uploadMedia(file);
+      saved.push({
+        mediaUrl: uploaded.mediaUrl,
+        cloudinaryPublicId: uploaded.publicId,
+        cloudinaryResourceType: uploaded.resourceType,
+        mediaType: mediaTypeFromFile(file),
+      });
+    }
+    return saved;
+  } catch (error) {
+    await deleteCloudinaryReferences(saved);
+    throw error;
+  }
 }
 
 async function validateUploadedMedia(req, res, next) {
@@ -304,13 +393,13 @@ async function validateUploadedMedia(req, res, next) {
     try {
       detectedType = await fileTypeFromFile(file.path);
     } catch (error) {
-      deleteRequestUploads(req);
+      await deleteRequestUploads(req);
       next(error);
       return;
     }
     const isImageTooLarge = declaredType.category === "image" && file.size > 20 * 1024 * 1024;
     if (!detectedType || detectedType.mime !== file.mimetype || isImageTooLarge) {
-      deleteRequestUploads(req);
+      await deleteRequestUploads(req);
       logSecurityEvent(req, "upload_rejected");
       res.status(isImageTooLarge ? 413 : 415).json({
         error: isImageTooLarge
@@ -323,21 +412,13 @@ async function validateUploadedMedia(req, res, next) {
   next();
 }
 
-function deleteItemUploads(item) {
-  const mediaUrls = new Set([
-    item.mediaUrl,
-    ...(Array.isArray(item.media) ? item.media.map((media) => media.mediaUrl) : []),
-  ]);
-  mediaUrls.forEach(deleteUploadFile);
-}
-
 function mediaTypeFromFile(file) {
   return file && SAFE_MEDIA_TYPES[file.mimetype]?.category === "video" ? "video" : "image";
 }
 
-function validateUploadedImage(req, res, next) {
+async function validateUploadedImage(req, res, next) {
   if (req.file && mediaTypeFromFile(req.file) !== "image") {
-    deleteUploadFile(`/uploads/${req.file.filename}`);
+    await deleteRequestUploads(req);
     logSecurityEvent(req, "upload_rejected");
     res.status(415).json({ error: "The owner profile photo must be an image." });
     return;
@@ -360,17 +441,23 @@ function requireAdminForFeaturedReview(req, res, next) {
     next();
     return;
   }
-  requireAdmin(req, res, next);
+  return requireAdmin(req, res, next);
 }
 
-app.get("/api/health", (_req, res) => {
-  res.json({ ok: true });
+app.get("/api/health", async (_req, res) => {
+  try {
+    await getCollection().findOne({ _id: "site:settings" });
+    res.json({ ok: true, database: "connected" });
+  } catch (error) {
+    console.error("Health check could not reach MongoDB.", error instanceof Error ? error.message : "unknown error");
+    res.status(503).json({ ok: false, error: "Database unavailable." });
+  }
 });
 
-app.get("/api/auth/status", (req, res) => {
+app.get("/api/auth/status", async (req, res) => {
   res.set("Cache-Control", "no-store");
-  const configured = hasAdminAccount();
-  const profile = isAdminSessionValid(sessionToken(req)) ? getPublicAdminProfile() : null;
+  const configured = await hasAdminAccount();
+  const profile = await isAdminSessionValid(sessionToken(req)) ? await getPublicAdminProfile() : null;
   res.json({
     configured,
     setupKeyRequired: Boolean(process.env.ADMIN_SETUP_KEY),
@@ -387,11 +474,11 @@ app.post("/api/auth/setup", setupRateLimit, async (req, res) => {
   }
   try {
     const profile = await createAdminAccount(req.body || {});
-    setSessionCookie(res, createAdminSession());
+    setSessionCookie(res, await createAdminSession());
     res.status(201).json({ profile });
   } catch (error) {
     logSecurityEvent(req, "admin_setup_failed");
-    res.status(400).json({ error: error.message });
+    authErrorResponse(res, error);
   }
 });
 
@@ -406,12 +493,12 @@ app.post("/api/auth/login", loginRateLimit, limitLoginAttempts, async (req, res)
     }
     clearLoginFailures(res.locals.loginFailureKey);
     logSecurityEvent(req, "admin_login_succeeded");
-    setSessionCookie(res, createAdminSession());
+    setSessionCookie(res, await createAdminSession());
     res.set("Cache-Control", "no-store");
     res.json({ profile });
   } catch (error) {
     logSecurityEvent(req, "admin_login_error");
-    res.status(400).json({ error: error.message });
+    authErrorResponse(res, error);
   }
 });
 
@@ -421,7 +508,7 @@ app.post("/api/auth/password-reset", resetRateLimit, async (req, res) => {
     return;
   }
   const email = String(req.body?.email || "").trim();
-  const token = createPasswordResetToken(email);
+  const token = await createPasswordResetToken(email);
   if (token) {
     try {
       await sendPasswordResetEmail(email, token, requestOrigin(req));
@@ -443,19 +530,19 @@ app.post("/api/auth/password-reset/confirm", resetRateLimit, async (req, res) =>
     res.json({ message: "Password reset complete. Sign in with your new password." });
   } catch (error) {
     logSecurityEvent(req, "admin_password_reset_rejected");
-    res.status(400).json({ error: error.message });
+    authErrorResponse(res, error);
   }
 });
 
-app.post("/api/auth/logout", requireAdmin, (req, res) => {
-  removeAdminSession(sessionToken(req));
+app.post("/api/auth/logout", requireAdmin, async (req, res) => {
+  await removeAdminSession(sessionToken(req));
   clearSessionCookies(res);
   res.json({ ok: true });
 });
 
-app.get("/api/auth/profile", requireAdmin, (_req, res) => {
+app.get("/api/auth/profile", requireAdmin, async (_req, res) => {
   res.set("Cache-Control", "no-store");
-  res.json(getPublicAdminProfile());
+  res.json(await getPublicAdminProfile());
 });
 
 app.put("/api/auth/profile", requireAdmin, async (req, res) => {
@@ -463,35 +550,34 @@ app.put("/api/auth/profile", requireAdmin, async (req, res) => {
     const passwordChanged = Boolean(req.body?.newPassword);
     const profile = await updateAdminProfile(req.body || {});
     if (passwordChanged) {
-      removeAllAdminSessions();
-      setSessionCookie(res, createAdminSession());
+      await removeAllAdminSessions();
+      setSessionCookie(res, await createAdminSession());
     }
     res.set("Cache-Control", "no-store");
     res.json({ profile });
   } catch (error) {
-    res.status(400).json({ error: error.message });
+    authErrorResponse(res, error);
   }
 });
 
-app.get("/api/state", (_req, res) => {
-  const { settings, categories, reviews } = readDb();
+app.get("/api/state", async (_req, res) => {
+  const { settings, categories, reviews } = await readDb();
   res.set("Cache-Control", "no-store");
   res.json({ settings, categories, reviews });
 });
 
-app.get("/api/admin/state", requireAdmin, (_req, res) => {
+app.get("/api/admin/state", requireAdmin, async (_req, res) => {
   res.set("Cache-Control", "no-store");
-  res.json(readDb());
+  res.json(await readDb());
 });
 
 // Settings
-app.get("/api/settings", (_req, res) => {
+app.get("/api/settings", async (_req, res) => {
   res.set("Cache-Control", "no-store");
-  res.json(readDb().settings);
+  res.json((await readDb()).settings);
 });
 
-app.put("/api/settings", requireAdmin, (req, res) => {
-  const db = readDb();
+app.put("/api/settings", requireAdmin, async (req, res) => {
   if (Object.prototype.hasOwnProperty.call(req.body || {}, "driveFolderUrl")) {
     const rawDriveFolderUrl = req.body.driveFolderUrl;
     const driveFolderUrl = typeof rawDriveFolderUrl === "string" ? rawDriveFolderUrl.trim() : null;
@@ -508,13 +594,15 @@ app.put("/api/settings", requireAdmin, (req, res) => {
     }
     req.body.driveFolderUrl = driveFolderUrl;
   }
-  db.settings = { ...db.settings, ...(req.body || {}) };
-  writeDb(db);
-  res.json(db.settings);
+  const settings = await updateDb((db) => {
+    db.settings = { ...db.settings, ...(req.body || {}) };
+    return db.settings;
+  });
+  res.json(settings);
 });
 
 app.get("/api/drive-gallery", async (req, res) => {
-  const driveFolderUrl = String(readDb().settings.driveFolderUrl || "");
+  const driveFolderUrl = String((await readDb()).settings.driveFolderUrl || "");
   const folderId = driveFolderUrl.match(/\/folders\/([a-zA-Z0-9_-]+)/)?.[1]
     || driveFolderUrl.match(/[?&]id=([a-zA-Z0-9_-]+)/)?.[1];
   if (!folderId) {
@@ -587,221 +675,273 @@ app.get("/api/drive-gallery", async (req, res) => {
   }
 });
 
-app.put("/api/settings/hero-media", requireAdmin, upload.single("media"), validateUploadedMedia, (req, res) => {
+app.put("/api/settings/hero-media", requireAdmin, upload.single("media"), validateUploadedMedia, async (req, res) => {
   if (!req.file) {
     res.status(400).json({ error: "A picture or video file is required." });
     return;
   }
-
-  const db = readDb();
-  const previousUrl = db.settings.heroVideoUrl;
-  db.settings = {
-    ...db.settings,
-    heroVideoUrl: `/uploads/${req.file.filename}`,
-    heroVideoType: mediaTypeFromFile(req.file),
-    heroAspectRatio: aspectRatioFrom(req.body?.aspectRatio),
-    heroObjectFit: objectFitFrom(req.body?.objectFit),
-  };
-  writeDb(db);
-  deleteUploadFile(previousUrl);
-  res.json(db.settings);
+  let uploaded = [];
+  let committed = false;
+  try {
+    uploaded = await saveRequestUploads(req);
+    const result = await updateDb((db) => {
+      const previous = settingsMediaReference(db.settings, "heroVideo");
+      db.settings = {
+        ...db.settings,
+        heroVideoUrl: uploaded[0].mediaUrl,
+        heroVideoType: uploaded[0].mediaType,
+        heroVideoCloudinaryPublicId: uploaded[0].cloudinaryPublicId,
+        heroVideoCloudinaryResourceType: uploaded[0].cloudinaryResourceType,
+        heroAspectRatio: aspectRatioFrom(req.body?.aspectRatio),
+        heroObjectFit: objectFitFrom(req.body?.objectFit),
+      };
+      return { settings: db.settings, previous };
+    });
+    committed = true;
+    await deleteCloudinaryReferences([result.previous]);
+    res.json(result.settings);
+  } catch (error) {
+    if (!committed) await deleteCloudinaryReferences(uploaded);
+    throw error;
+  } finally {
+    await deleteRequestUploads(req);
+  }
 });
 
-app.delete("/api/settings/hero-media", requireAdmin, (_req, res) => {
-  const db = readDb();
-  deleteUploadFile(db.settings.heroVideoUrl);
-  db.settings = {
-    ...db.settings,
-    heroVideoUrl: "",
-    heroVideoType: "",
-    heroAspectRatio: "auto",
-    heroObjectFit: "cover",
-  };
-  writeDb(db);
-  res.json(db.settings);
+app.delete("/api/settings/hero-media", requireAdmin, async (_req, res) => {
+  const result = await updateDb((db) => {
+    const previous = settingsMediaReference(db.settings, "heroVideo");
+    db.settings = {
+      ...db.settings,
+      heroVideoUrl: "",
+      heroVideoType: "",
+      heroVideoCloudinaryPublicId: "",
+      heroVideoCloudinaryResourceType: "",
+      heroAspectRatio: "auto",
+      heroObjectFit: "cover",
+    };
+    return { settings: db.settings, previous };
+  });
+  await deleteCloudinaryReferences([result.previous]);
+  res.json(result.settings);
 });
 
-app.put("/api/settings/owner-photo", requireAdmin, upload.single("media"), validateUploadedMedia, validateUploadedImage, (req, res) => {
+app.put("/api/settings/owner-photo", requireAdmin, upload.single("media"), validateUploadedMedia, validateUploadedImage, async (req, res) => {
   if (!req.file) {
     res.status(400).json({ error: "A profile photo is required." });
     return;
   }
-
-  const db = readDb();
-  const previousUrl = db.settings.ownerPhotoUrl;
-  db.settings = {
-    ...db.settings,
-    ownerPhotoUrl: `/uploads/${req.file.filename}`,
-    ownerPhotoId: "",
-  };
-  writeDb(db);
-  deleteUploadFile(previousUrl);
-  res.json(db.settings);
+  let uploaded = [];
+  let committed = false;
+  try {
+    uploaded = await saveRequestUploads(req);
+    const result = await updateDb((db) => {
+      const previous = settingsMediaReference(db.settings, "ownerPhoto");
+      db.settings = {
+        ...db.settings,
+        ownerPhotoUrl: uploaded[0].mediaUrl,
+        ownerPhotoId: "",
+        ownerPhotoCloudinaryPublicId: uploaded[0].cloudinaryPublicId,
+        ownerPhotoCloudinaryResourceType: uploaded[0].cloudinaryResourceType,
+      };
+      return { settings: db.settings, previous };
+    });
+    committed = true;
+    await deleteCloudinaryReferences([result.previous]);
+    res.json(result.settings);
+  } catch (error) {
+    if (!committed) await deleteCloudinaryReferences(uploaded);
+    throw error;
+  } finally {
+    await deleteRequestUploads(req);
+  }
 });
 
-app.delete("/api/settings/owner-photo", requireAdmin, (_req, res) => {
-  const db = readDb();
-  deleteUploadFile(db.settings.ownerPhotoUrl);
-  db.settings = {
-    ...db.settings,
-    ownerPhotoUrl: "",
-    ownerPhotoId: "",
-  };
-  writeDb(db);
-  res.json(db.settings);
+app.delete("/api/settings/owner-photo", requireAdmin, async (_req, res) => {
+  const result = await updateDb((db) => {
+    const previous = settingsMediaReference(db.settings, "ownerPhoto");
+    db.settings = {
+      ...db.settings,
+      ownerPhotoUrl: "",
+      ownerPhotoId: "",
+      ownerPhotoCloudinaryPublicId: "",
+      ownerPhotoCloudinaryResourceType: "",
+    };
+    return { settings: db.settings, previous };
+  });
+  await deleteCloudinaryReferences([result.previous]);
+  res.json(result.settings);
 });
 
 // Categories
-app.get("/api/categories", (_req, res) => {
-  res.json(readDb().categories);
+app.get("/api/categories", async (_req, res) => {
+  res.json((await readDb()).categories);
 });
 
-app.post("/api/categories", requireAdmin, upload.single("media"), validateUploadedMedia, (req, res) => {
+app.post("/api/categories", requireAdmin, upload.single("media"), validateUploadedMedia, async (req, res) => {
   const title = String(req.body?.title || "").trim();
   if (!title) {
-    if (req.file) deleteUploadFile(`/uploads/${req.file.filename}`);
+    await deleteRequestUploads(req);
     res.status(400).json({ error: "Category title is required." });
     return;
   }
 
-  const db = readDb();
-  const color1 = String(req.body?.color1 || "#f3e3b3");
-  const color2 = String(req.body?.color2 || "#7a1c24");
-
-  const category = {
-    id: `cat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
-    title,
-    colors: [color1, color2],
-    coverMediaUrl: req.file ? `/uploads/${req.file.filename}` : "",
-    coverMediaType: req.file ? mediaTypeFromFile(req.file) : "",
-    coverAspectRatio: req.file ? aspectRatioFrom(req.body?.aspectRatio) : "auto",
-    coverObjectFit: req.file ? objectFitFrom(req.body?.objectFit) : "cover",
-    items: [],
-  };
-
-  db.categories.push(category);
-  writeDb(db);
-  res.status(201).json(category);
+  let uploaded = [];
+  let committed = false;
+  try {
+    if (req.file) uploaded = await saveRequestUploads(req);
+    const category = {
+      id: `cat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      title,
+      colors: [String(req.body?.color1 || "#f3e3b3"), String(req.body?.color2 || "#7a1c24")],
+      coverMediaUrl: uploaded[0]?.mediaUrl || "",
+      coverMediaType: uploaded[0]?.mediaType || "",
+      coverMediaCloudinaryPublicId: uploaded[0]?.cloudinaryPublicId || "",
+      coverMediaCloudinaryResourceType: uploaded[0]?.cloudinaryResourceType || "",
+      coverAspectRatio: req.file ? aspectRatioFrom(req.body?.aspectRatio) : "auto",
+      coverObjectFit: req.file ? objectFitFrom(req.body?.objectFit) : "cover",
+      items: [],
+    };
+    await updateDb((db) => db.categories.push(category));
+    committed = true;
+    res.status(201).json(category);
+  } catch (error) {
+    if (!committed) await deleteCloudinaryReferences(uploaded);
+    throw error;
+  } finally {
+    await deleteRequestUploads(req);
+  }
 });
 
-app.put("/api/categories/reorder", requireAdmin, (req, res) => {
+app.put("/api/categories/reorder", requireAdmin, async (req, res) => {
   const ids = req.body?.ids;
   if (!Array.isArray(ids)) {
     res.status(400).json({ error: "ids array is required." });
     return;
   }
-  const db = readDb();
-  const map = new Map(db.categories.map((c) => [c.id, c]));
-  const reordered = ids.map((id) => map.get(id)).filter(Boolean);
-  db.categories.forEach((c) => {
-    if (!ids.includes(c.id)) reordered.push(c);
+  const categories = await updateDb((db) => {
+    const map = new Map(db.categories.map((category) => [category.id, category]));
+    const reordered = ids.map((id) => map.get(id)).filter(Boolean);
+    db.categories.forEach((category) => {
+      if (!ids.includes(category.id)) reordered.push(category);
+    });
+    db.categories = reordered;
+    return db.categories;
   });
-  db.categories = reordered;
-  writeDb(db);
-  res.json(db.categories);
+  res.json(categories);
 });
 
-app.put("/api/categories/:id", requireAdmin, upload.single("media"), validateUploadedMedia, (req, res) => {
-  const db = readDb();
-  const idx = db.categories.findIndex((c) => c.id === req.params.id);
-  if (idx === -1) {
-    if (req.file) deleteUploadFile(`/uploads/${req.file.filename}`);
-    res.status(404).json({ error: "Category not found." });
-    return;
-  }
+app.put("/api/categories/:id", requireAdmin, upload.single("media"), validateUploadedMedia, async (req, res) => {
+  let uploaded = [];
+  let committed = false;
+  try {
+    if (req.file) uploaded = await saveRequestUploads(req);
+    const result = await updateDb((db) => {
+      const index = db.categories.findIndex((category) => category.id === req.params.id);
+      if (index === -1) return null;
 
-  const current = db.categories[idx];
-  const next = { ...current };
-
-  if (req.body?.title) next.title = String(req.body.title).trim();
-  if (req.body?.color1 && req.body?.color2) {
-    next.colors = [String(req.body.color1), String(req.body.color2)];
-  }
-  if (req.body?.clearCover === "true") {
-    deleteUploadFile(current.coverMediaUrl);
-    next.coverMediaUrl = "";
-    next.coverMediaType = "";
-    next.coverAspectRatio = "auto";
-    next.coverObjectFit = "cover";
-  }
-  if (req.file) {
-    deleteUploadFile(current.coverMediaUrl);
-    next.coverMediaUrl = `/uploads/${req.file.filename}`;
-    next.coverMediaType = mediaTypeFromFile(req.file);
-    next.coverAspectRatio = aspectRatioFrom(req.body?.aspectRatio);
-    next.coverObjectFit = objectFitFrom(req.body?.objectFit);
-  } else if (req.body?.clearCover !== "true") {
-    if (req.body?.aspectRatio !== undefined) {
-      next.coverAspectRatio = aspectRatioFrom(req.body.aspectRatio);
+      const current = db.categories[index];
+      const next = { ...current };
+      let previous = null;
+      if (req.body?.title) next.title = String(req.body.title).trim();
+      if (req.body?.color1 && req.body?.color2) {
+        next.colors = [String(req.body.color1), String(req.body.color2)];
+      }
+      if (req.body?.clearCover === "true" || uploaded.length) {
+        previous = categoryMediaReference(current);
+        next.coverMediaUrl = uploaded[0]?.mediaUrl || "";
+        next.coverMediaType = uploaded[0]?.mediaType || "";
+        next.coverMediaCloudinaryPublicId = uploaded[0]?.cloudinaryPublicId || "";
+        next.coverMediaCloudinaryResourceType = uploaded[0]?.cloudinaryResourceType || "";
+        next.coverAspectRatio = uploaded.length ? aspectRatioFrom(req.body?.aspectRatio) : "auto";
+        next.coverObjectFit = uploaded.length ? objectFitFrom(req.body?.objectFit) : "cover";
+      } else {
+        if (req.body?.aspectRatio !== undefined) next.coverAspectRatio = aspectRatioFrom(req.body.aspectRatio);
+        if (req.body?.objectFit !== undefined) next.coverObjectFit = objectFitFrom(req.body.objectFit);
+      }
+      db.categories[index] = next;
+      return { category: next, previous };
+    });
+    committed = Boolean(result);
+    if (!result) {
+      await deleteCloudinaryReferences(uploaded);
+      res.status(404).json({ error: "Category not found." });
+      return;
     }
-    if (req.body?.objectFit !== undefined) {
-      next.coverObjectFit = objectFitFrom(req.body.objectFit);
-    }
+    if (result.previous) await deleteCloudinaryReferences([result.previous]);
+    res.json(result.category);
+  } catch (error) {
+    if (!committed) await deleteCloudinaryReferences(uploaded);
+    throw error;
+  } finally {
+    await deleteRequestUploads(req);
   }
-
-  db.categories[idx] = next;
-  writeDb(db);
-  res.json(next);
 });
 
-app.delete("/api/categories/:id", requireAdmin, (req, res) => {
-  const db = readDb();
-  if (db.categories.length <= 1) {
+app.delete("/api/categories/:id", requireAdmin, async (req, res) => {
+  const result = await updateDb((db) => {
+    if (db.categories.length <= 1) return { status: 400 };
+    const target = db.categories.find((category) => category.id === req.params.id);
+    if (!target) return { status: 404 };
+    const media = [categoryMediaReference(target), ...(target.items || []).flatMap(itemMediaReferences)];
+    db.categories = db.categories.filter((category) => category.id !== req.params.id);
+    return { media };
+  });
+  if (result.status === 400) {
     res.status(400).json({ error: "At least one category must remain." });
     return;
   }
-  const target = db.categories.find((c) => c.id === req.params.id);
-  if (!target) {
+  if (result.status === 404) {
     res.status(404).json({ error: "Category not found." });
     return;
   }
-
-  deleteUploadFile(target.coverMediaUrl);
-  (target.items || []).forEach(deleteItemUploads);
-
-  db.categories = db.categories.filter((c) => c.id !== req.params.id);
-  writeDb(db);
+  await deleteCloudinaryReferences(result.media);
   res.json({ ok: true });
 });
 
 // Category items (picture / video uploads inside a category)
-app.post("/api/categories/:id/items", requireAdmin, upload.array("media", 6), validateUploadedMedia, (req, res) => {
-  const db = readDb();
-  const idx = db.categories.findIndex((c) => c.id === req.params.id);
-  if (idx === -1) {
-    deleteRequestUploads(req);
-    res.status(404).json({ error: "Category not found." });
-    return;
-  }
-
+app.post("/api/categories/:id/items", requireAdmin, upload.array("media", 6), validateUploadedMedia, async (req, res) => {
   const name = String(req.body?.name || "").trim();
   const files = requestUploads(req);
   if (!name || !files.length) {
-    deleteRequestUploads(req);
+    await deleteRequestUploads(req);
     res.status(400).json({ error: "Item name and picture/video file are required." });
     return;
   }
 
   const aspectRatio = aspectRatioFrom(req.body?.aspectRatio);
   const objectFit = objectFitFrom(req.body?.objectFit);
-  const media = files.map((file) => ({
-    mediaUrl: `/uploads/${file.filename}`,
-    mediaType: mediaTypeFromFile(file),
-    aspectRatio,
-    objectFit,
-  }));
-  const item = {
-    id: `item-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
-    name,
-    ...media[0],
-    media,
-    createdAt: new Date().toISOString(),
-  };
-
-  const cat = db.categories[idx];
-  cat.items = [item, ...(cat.items || [])];
-  writeDb(db);
-  res.status(201).json(item);
+  let uploaded = [];
+  let committed = false;
+  try {
+    uploaded = await saveRequestUploads(req);
+    const media = uploaded.map((entry) => ({ ...entry, aspectRatio, objectFit }));
+    const item = {
+      id: `item-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      name,
+      ...media[0],
+      media,
+      createdAt: new Date().toISOString(),
+    };
+    const added = await updateDb((db) => {
+      const category = db.categories.find((entry) => entry.id === req.params.id);
+      if (!category) return false;
+      category.items = [item, ...(category.items || [])];
+      return true;
+    });
+    committed = added;
+    if (!added) {
+      await deleteCloudinaryReferences(uploaded);
+      res.status(404).json({ error: "Category not found." });
+      return;
+    }
+    res.status(201).json(item);
+  } catch (error) {
+    if (!committed) await deleteCloudinaryReferences(uploaded);
+    throw error;
+  } finally {
+    await deleteRequestUploads(req);
+  }
 });
 
 app.post(
@@ -809,52 +949,62 @@ app.post(
   requireAdmin,
   upload.array("media", 6),
   validateUploadedMedia,
-  (req, res) => {
-    const db = readDb();
-    const cat = db.categories.find((category) => category.id === req.params.id);
-    if (!cat) {
-      deleteRequestUploads(req);
-      res.status(404).json({ error: "Category not found." });
-      return;
-    }
-
-    const item = (cat.items || []).find((entry) => entry.id === req.params.itemId);
-    if (!item) {
-      deleteRequestUploads(req);
-      res.status(404).json({ error: "Item not found." });
-      return;
-    }
-
+  async (req, res) => {
     const files = requestUploads(req);
-    const existingMedia = Array.isArray(item.media) && item.media.length
-      ? item.media
-      : [{
-          mediaUrl: item.mediaUrl,
-          mediaType: item.mediaType,
-          aspectRatio: item.aspectRatio,
-          objectFit: item.objectFit,
-        }];
-    if (!files.length || existingMedia.length + files.length > 6) {
-      deleteRequestUploads(req);
+    if (!files.length) {
+      await deleteRequestUploads(req);
       res.status(400).json({ error: "An item carousel can contain up to six photos or videos." });
       return;
     }
-
-    item.media = [
-      ...existingMedia,
-      ...files.map((file) => ({
-        mediaUrl: `/uploads/${file.filename}`,
-        mediaType: mediaTypeFromFile(file),
-        aspectRatio: item.aspectRatio || "auto",
-        objectFit: objectFitFrom(item.objectFit),
-      })),
-    ];
-    writeDb(db);
-    res.json(item);
+    let uploaded = [];
+    let committed = false;
+    try {
+      uploaded = await saveRequestUploads(req);
+      const result = await updateDb((db) => {
+        const category = db.categories.find((entry) => entry.id === req.params.id);
+        if (!category) return { status: 404 };
+        const item = (category.items || []).find((entry) => entry.id === req.params.itemId);
+        if (!item) return { status: 404, message: "Item not found." };
+        const existingMedia = Array.isArray(item.media) && item.media.length
+          ? item.media
+          : [{
+              ...mediaReference(item),
+              mediaType: item.mediaType,
+              aspectRatio: item.aspectRatio,
+              objectFit: item.objectFit,
+            }];
+        if (existingMedia.length + uploaded.length > 6) return { status: 400 };
+        item.media = [
+          ...existingMedia,
+          ...uploaded.map((entry) => ({
+            ...entry,
+            aspectRatio: item.aspectRatio || "auto",
+            objectFit: objectFitFrom(item.objectFit),
+          })),
+        ];
+        return { status: 200, item };
+      });
+      committed = result.status === 200;
+      if (result.status !== 200) {
+        await deleteCloudinaryReferences(uploaded);
+        res.status(result.status).json({
+          error: result.status === 400
+            ? "An item carousel can contain up to six photos or videos."
+            : result.message || "Category not found.",
+        });
+        return;
+      }
+      res.json(result.item);
+    } catch (error) {
+      if (!committed) await deleteCloudinaryReferences(uploaded);
+      throw error;
+    } finally {
+      await deleteRequestUploads(req);
+    }
   }
 );
 
-app.put("/api/categories/:id/items/:itemId", requireAdmin, (req, res) => {
+app.put("/api/categories/:id/items/:itemId", requireAdmin, async (req, res) => {
   const name = String(req.body?.name || "").trim();
   if (!name || name.length > 60) {
     res.status(400).json({ error: "Item name must be between 1 and 60 characters." });
@@ -889,67 +1039,66 @@ app.put("/api/categories/:id/items/:itemId", requireAdmin, (req, res) => {
     }
   }
 
-  const db = readDb();
-  const cat = db.categories.find((category) => category.id === req.params.id);
-  if (!cat) {
-    res.status(404).json({ error: "Category not found." });
-    return;
-  }
-  const itemIndex = (cat.items || []).findIndex((item) => item.id === req.params.itemId);
-  if (itemIndex === -1) {
-    res.status(404).json({ error: "Item not found." });
-    return;
-  }
+  const result = await updateDb((db) => {
+    const category = db.categories.find((entry) => entry.id === req.params.id);
+    if (!category) return { status: 404, message: "Category not found." };
+    const itemIndex = (category.items || []).findIndex((entry) => entry.id === req.params.itemId);
+    if (itemIndex === -1) return { status: 404, message: "Item not found." };
 
-  const item = cat.items[itemIndex];
-  const aspectRatio = aspectRatioFrom(req.body?.aspectRatio);
-  const objectFit = objectFitFrom(req.body?.objectFit);
-  const updatedItem = {
-    ...item,
-    name,
-    ...(subtitle !== undefined ? { subtitle } : {}),
-    ...(keyPoints !== undefined ? { keyPoints } : {}),
-    aspectRatio,
-    objectFit,
-    ...(Array.isArray(item.media) && item.media.length
-      ? {
-          media: item.media.map((media) => ({
-            ...media,
-            aspectRatio,
-            objectFit,
-          })),
-        }
-      : {}),
-  };
-  cat.items[itemIndex] = updatedItem;
-  writeDb(db);
-  res.json(updatedItem);
+    const item = category.items[itemIndex];
+    const aspectRatio = aspectRatioFrom(req.body?.aspectRatio);
+    const objectFit = objectFitFrom(req.body?.objectFit);
+    const updatedItem = {
+      ...item,
+      name,
+      ...(subtitle !== undefined ? { subtitle } : {}),
+      ...(keyPoints !== undefined ? { keyPoints } : {}),
+      aspectRatio,
+      objectFit,
+      ...(Array.isArray(item.media) && item.media.length
+        ? {
+            media: item.media.map((media) => ({
+              ...media,
+              aspectRatio,
+              objectFit,
+            })),
+          }
+        : {}),
+    };
+    category.items[itemIndex] = updatedItem;
+    return { status: 200, item: updatedItem };
+  });
+  if (result.status !== 200) {
+    res.status(result.status).json({ error: result.message });
+    return;
+  }
+  res.json(result.item);
 });
 
-app.delete("/api/categories/:id/items/:itemId", requireAdmin, (req, res) => {
-  const db = readDb();
-  const cat = db.categories.find((c) => c.id === req.params.id);
-  if (!cat) {
-    res.status(404).json({ error: "Category not found." });
+app.delete("/api/categories/:id/items/:itemId", requireAdmin, async (req, res) => {
+  const result = await updateDb((db) => {
+    const category = db.categories.find((entry) => entry.id === req.params.id);
+    if (!category) return { status: 404, message: "Category not found." };
+    const target = (category.items || []).find((entry) => entry.id === req.params.itemId);
+    if (!target) return { status: 404, message: "Item not found." };
+    const media = itemMediaReferences(target);
+    category.items = (category.items || []).filter((entry) => entry.id !== req.params.itemId);
+    return { status: 200, media };
+  });
+  if (result.status !== 200) {
+    res.status(result.status).json({ error: result.message });
     return;
   }
-  const target = (cat.items || []).find((i) => i.id === req.params.itemId);
-  if (!target) {
-    res.status(404).json({ error: "Item not found." });
-    return;
-  }
-  deleteItemUploads(target);
-  cat.items = (cat.items || []).filter((i) => i.id !== req.params.itemId);
-  writeDb(db);
+  await deleteCloudinaryReferences(result.media);
   res.json({ ok: true });
 });
 
 // Reviews
-app.get("/api/reviews", (_req, res) => {
-  res.json(readDb().reviews);
+app.get("/api/reviews", async (_req, res) => {
+  res.json((await readDb()).reviews);
 });
 
-app.post("/api/reviews", publicWriteRateLimit, requireAdminForFeaturedReview, (req, res) => {
+app.post("/api/reviews", publicWriteRateLimit, requireAdminForFeaturedReview, async (req, res) => {
   const n = String(req.body?.n || "").trim();
   const r = Math.max(1, Math.min(5, Number(req.body?.r) || 5));
   const t = String(req.body?.t || "").trim();
@@ -958,7 +1107,6 @@ app.post("/api/reviews", publicWriteRateLimit, requireAdminForFeaturedReview, (r
     res.status(400).json({ error: "Reviewer name and text are required." });
     return;
   }
-  const db = readDb();
   const entry = {
     id: `rev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
     n,
@@ -967,31 +1115,29 @@ app.post("/api/reviews", publicWriteRateLimit, requireAdminForFeaturedReview, (r
     source,
     createdAt: new Date().toISOString(),
   };
-  db.reviews.unshift(entry);
-  writeDb(db);
+  await updateDb((db) => db.reviews.unshift(entry));
   res.status(201).json(entry);
 });
 
-app.delete("/api/reviews/:id", requireAdmin, (req, res) => {
-  const db = readDb();
-  db.reviews = db.reviews.filter((r) => r.id !== req.params.id);
-  writeDb(db);
+app.delete("/api/reviews/:id", requireAdmin, async (req, res) => {
+  await updateDb((db) => {
+    db.reviews = db.reviews.filter((review) => review.id !== req.params.id);
+  });
   res.json({ ok: true });
 });
 
 // Inquiries
-app.get("/api/inquiries", requireAdmin, (_req, res) => {
-  res.json(readDb().inquiries);
+app.get("/api/inquiries", requireAdmin, async (_req, res) => {
+  res.json((await readDb()).inquiries);
 });
 
-app.post("/api/inquiries", publicWriteRateLimit, (req, res) => {
+app.post("/api/inquiries", publicWriteRateLimit, async (req, res) => {
   const name = String(req.body?.name || "").trim();
   const phone = String(req.body?.phone || "").trim();
   if (!name || !phone) {
     res.status(400).json({ error: "Name and phone are required." });
     return;
   }
-  const db = readDb();
   const entry = {
     id: `inq-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
     name,
@@ -1001,58 +1147,73 @@ app.post("/api/inquiries", publicWriteRateLimit, (req, res) => {
     status: ["New", "Contacted", "Booked"].includes(req.body?.status) ? req.body.status : "New",
     createdAt: new Date().toISOString(),
   };
-  db.inquiries.unshift(entry);
-  writeDb(db);
+  await updateDb((db) => db.inquiries.unshift(entry));
   res.status(201).json(entry);
 });
 
-app.patch("/api/inquiries/:id", requireAdmin, (req, res) => {
-  const db = readDb();
-  const item = db.inquiries.find((i) => i.id === req.params.id);
+app.patch("/api/inquiries/:id", requireAdmin, async (req, res) => {
+  const item = await updateDb((db) => {
+    const inquiry = db.inquiries.find((entry) => entry.id === req.params.id);
+    if (!inquiry) return null;
+    if (["New", "Contacted", "Booked"].includes(req.body?.status)) {
+      inquiry.status = req.body.status;
+    }
+    return inquiry;
+  });
   if (!item) {
     res.status(404).json({ error: "Inquiry not found." });
     return;
   }
-  if (["New", "Contacted", "Booked"].includes(req.body?.status)) {
-    item.status = req.body.status;
-  }
-  writeDb(db);
   res.json(item);
 });
 
-app.delete("/api/inquiries/:id", requireAdmin, (req, res) => {
-  const db = readDb();
-  db.inquiries = db.inquiries.filter((i) => i.id !== req.params.id);
-  writeDb(db);
+app.delete("/api/inquiries/:id", requireAdmin, async (req, res) => {
+  await updateDb((db) => {
+    db.inquiries = db.inquiries.filter((inquiry) => inquiry.id !== req.params.id);
+  });
   res.json({ ok: true });
 });
 
 // Backup / Restore / Reset
-app.get("/api/export", requireAdmin, (_req, res) => {
-  res.json({ exportedAt: new Date().toISOString(), ...readDb() });
+app.get("/api/export", requireAdmin, async (_req, res) => {
+  res.json({ exportedAt: new Date().toISOString(), ...(await readDb()) });
 });
 
-app.post("/api/import", requireAdmin, (req, res) => {
+app.post("/api/import", requireAdmin, async (req, res) => {
   const payload = req.body;
   if (!payload || typeof payload !== "object") {
     res.status(400).json({ error: "Invalid JSON payload." });
     return;
   }
-  const current = readDb();
-  const next = {
-    settings: payload.settings ? { ...current.settings, ...payload.settings } : current.settings,
-    categories: Array.isArray(payload.categories) ? payload.categories : current.categories,
-    reviews: Array.isArray(payload.reviews) ? payload.reviews : current.reviews,
-    inquiries: Array.isArray(payload.inquiries) ? payload.inquiries : current.inquiries,
-  };
-  writeDb(next);
+  const next = await updateDb((current) => {
+    const imported = {
+      settings: payload.settings ? { ...current.settings, ...payload.settings } : current.settings,
+      categories: Array.isArray(payload.categories) ? payload.categories : current.categories,
+      reviews: Array.isArray(payload.reviews) ? payload.reviews : current.reviews,
+      inquiries: Array.isArray(payload.inquiries) ? payload.inquiries : current.inquiries,
+    };
+    Object.assign(current, imported);
+    return imported;
+  });
   res.json(next);
 });
 
-app.post("/api/reset", requireAdmin, (_req, res) => {
-  clearAllUploads();
-  const defaults = writeDb(getDefaultDb());
-  res.json(defaults);
+app.post("/api/reset", requireAdmin, async (_req, res) => {
+  const result = await updateDb((db) => {
+    const media = [
+      settingsMediaReference(db.settings, "heroVideo"),
+      settingsMediaReference(db.settings, "ownerPhoto"),
+      ...db.categories.flatMap((category) => [
+        categoryMediaReference(category),
+        ...(category.items || []).flatMap(itemMediaReferences),
+      ]),
+    ];
+    const defaults = getDefaultDb();
+    Object.assign(db, defaults);
+    return { defaults, media };
+  });
+  await deleteCloudinaryReferences(result.media);
+  res.json(result.defaults);
 });
 
 app.use((err, req, res, _next) => {
@@ -1064,10 +1225,17 @@ app.use((err, req, res, _next) => {
       ? 415
       : isMulterError
         ? 400
-      : Number.isInteger(err?.status) && err.status >= 400 && err.status < 500
+      : Number.isInteger(err?.status) && err.status >= 400 && err.status <= 599
         ? err.status
         : 500;
   logSecurityEvent(req, status >= 500 ? "request_failed" : "request_rejected");
+  if (status >= 500) {
+    console.error("Backend request failed.", {
+      path: req.path,
+      error: err?.name || "Error",
+      code: err?.code || "",
+    });
+  }
   res.status(status).json({
     error: status === 500 ? "Internal server error." : err?.message || "Bad request.",
   });
@@ -1075,8 +1243,8 @@ app.use((err, req, res, _next) => {
 
 const listener = config.tlsKeyPath
   ? https.createServer({
-      key: fs.readFileSync(config.tlsKeyPath),
-      cert: fs.readFileSync(config.tlsCertPath),
+      key: fsSync.readFileSync(config.tlsKeyPath),
+      cert: fsSync.readFileSync(config.tlsCertPath),
     }, app)
   : http.createServer(app);
 
@@ -1084,6 +1252,26 @@ if (config.nodeEnv !== "test") {
   listener.listen(config.port, config.host, () => {
     console.log(`Backend listening on ${config.host}:${config.port}.`);
   });
+
+  let shuttingDown = false;
+  const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    listener.close(async (error) => {
+      try {
+        await closeDb();
+        if (error) {
+          console.error("Backend shutdown failed.", error.name);
+          process.exitCode = 1;
+        }
+      } catch (closeError) {
+        console.error("MongoDB shutdown failed.", closeError instanceof Error ? closeError.name : "Error");
+        process.exitCode = 1;
+      }
+    });
+  };
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
 }
 
 export { app, listener };

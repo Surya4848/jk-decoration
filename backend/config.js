@@ -39,6 +39,15 @@ if (!["development", "test", "production"].includes(nodeEnv)) {
   throw new Error("NODE_ENV must be development, test, or production.");
 }
 
+const mongoUri = process.env.MONGODB_URI || "";
+const cloudinaryUrl = process.env.CLOUDINARY_URL || "";
+if (nodeEnv === "production" && !mongoUri) {
+  throw new Error("MONGODB_URI must be configured in production.");
+}
+if (nodeEnv === "production" && !cloudinaryUrl) {
+  throw new Error("CLOUDINARY_URL must be configured in production.");
+}
+
 const tlsKeyPath = process.env.TLS_KEY_PATH || "";
 const tlsCertPath = process.env.TLS_CERT_PATH || "";
 if (Boolean(tlsKeyPath) !== Boolean(tlsCertPath)) {
@@ -79,6 +88,8 @@ export const config = {
   tlsKeyPath,
   tlsCertPath,
   publicOrigin,
+  mongoUri,
+  cloudinaryUrl,
   smtpHost,
   smtpPort: parsePort(process.env.SMTP_PORT || "587"),
   smtpSecure: smtpSecureValue === "true",

@@ -8,13 +8,19 @@
     "start": "node --env-file-if-exists=.env server.js",
     "dev": "node --env-file=.env --watch server.js",
     "admin:configure": "node --env-file=.env configure-admin.js",
+    "migrate:json": "node --env-file-if-exists=.env migrate-json-to-mongo.js",
     "test": "node --test"
   },
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "dependencies": {
+    "cloudinary": "^2.11.0",
     "express": "^5.1.0",
     "express-rate-limit": "^8.7.5",
     "file-type": "^22.3.0",
     "helmet": "^8.3.0",
+    "mongodb": "^7.10.0",
     "multer": "^2.0.2",
     "nodemailer": "^10.6.4"
   }

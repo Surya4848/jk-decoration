@@ -1,17 +1,39 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { test } from "node:test";
 
-const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "shubh-mangalam-api-"));
 process.env.NODE_ENV = "test";
 process.env.PORT = "3001";
-process.env.ADMIN_AUTH_FILE = path.join(tempDir, "admin-auth.json");
-process.env.DB_DIR = path.join(tempDir, "data");
-process.env.UPLOADS_DIR = path.join(tempDir, "uploads");
 process.env.ADMIN_SETUP_KEY = "";
+delete process.env.MONGODB_URI;
 for (const key of ["TRUST_PROXY", "TLS_KEY_PATH", "TLS_CERT_PATH", "PUBLIC_ORIGIN"]) delete process.env[key];
+
+const uploadedAssets = new Map();
+let nextAssetId = 0;
+let failNextCloudinaryUpload = false;
+const { closeDb } = await import("../db.js");
+const { configureCloudinaryForTests } = await import("../cloudinary.js");
+configureCloudinaryForTests({
+  config() {},
+  uploader: {
+    async upload(_filePath, options) {
+      if (failNextCloudinaryUpload) {
+        failNextCloudinaryUpload = false;
+        throw new Error("provider failure");
+      }
+      const publicId = `test/asset-${++nextAssetId}`;
+      uploadedAssets.set(publicId, options.resource_type);
+      return {
+        secure_url: `https://res.cloudinary.com/test/${options.resource_type}/upload/${publicId}.bin`,
+        public_id: publicId,
+      };
+    },
+    async destroy(publicId) {
+      if (!uploadedAssets.has(publicId)) return { result: "not found" };
+      uploadedAssets.delete(publicId);
+      return { result: "ok" };
+    },
+  },
+});
 
 const { app } = await import("../server.js");
 
@@ -23,7 +45,7 @@ test("API enforces same-origin writes, admin CSRF, route access, and upload sign
     await new Promise((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));
     });
-    fs.rmSync(tempDir, { recursive: true, force: true });
+    await closeDb();
   });
 
   const headers = { Origin: origin, "Content-Type": "application/json" };
@@ -142,7 +164,24 @@ test("API enforces same-origin writes, admin CSRF, route access, and upload sign
   });
   assert.equal(uploadedOwnerPhoto.status, 200);
   const uploadedPhotoSettings = await uploadedOwnerPhoto.json();
-  assert.match(uploadedPhotoSettings.ownerPhotoUrl, /^\/uploads\/.+\.png$/);
+  assert.match(uploadedPhotoSettings.ownerPhotoUrl, /^https:\/\/res\.cloudinary\.com\//);
+  assert.ok(uploadedAssets.has(uploadedPhotoSettings.ownerPhotoCloudinaryPublicId));
+
+  failNextCloudinaryUpload = true;
+  const failedCloudinaryUpload = await fetch(`${origin}/api/settings/owner-photo`, {
+    method: "PUT",
+    headers: {
+      Origin: origin,
+      Cookie: cookieHeader,
+      "X-CSRF-Token": csrfToken,
+    },
+    body: ownerPhoto,
+  });
+  assert.equal(failedCloudinaryUpload.status, 502);
+  assert.equal(
+    (await (await fetch(`${origin}/api/settings`)).json()).ownerPhotoUrl,
+    uploadedPhotoSettings.ownerPhotoUrl,
+  );
 
   const ownerVideo = new FormData();
   ownerVideo.set(
@@ -171,6 +210,7 @@ test("API enforces same-origin writes, admin CSRF, route access, and upload sign
   });
   assert.equal(removedOwnerPhoto.status, 200);
   assert.equal((await removedOwnerPhoto.json()).ownerPhotoUrl, "");
+  assert.equal(uploadedAssets.has(uploadedPhotoSettings.ownerPhotoCloudinaryPublicId), false);
 
   const carouselUpload = new FormData();
   carouselUpload.set("name", "Carousel test");
@@ -195,8 +235,8 @@ test("API enforces same-origin writes, admin CSRF, route access, and upload sign
   });
   assert.equal(coverUploadResponse.status, 200);
   const uploadedCover = await coverUploadResponse.json();
-  const coverFilePath = path.join(tempDir, "uploads", path.basename(uploadedCover.coverMediaUrl));
-  assert.ok(fs.existsSync(coverFilePath));
+  assert.match(uploadedCover.coverMediaUrl, /^https:\/\/res\.cloudinary\.com\//);
+  assert.ok(uploadedAssets.has(uploadedCover.coverMediaCloudinaryPublicId));
 
   const coverSettings = new FormData();
   coverSettings.set("aspectRatio", "auto");
@@ -215,7 +255,7 @@ test("API enforces same-origin writes, admin CSRF, route access, and upload sign
   assert.equal(updatedCoverSettings.coverMediaUrl, uploadedCover.coverMediaUrl);
   assert.equal(updatedCoverSettings.coverAspectRatio, "auto");
   assert.equal(updatedCoverSettings.coverObjectFit, "contain");
-  assert.ok(fs.existsSync(coverFilePath));
+  assert.ok(uploadedAssets.has(uploadedCover.coverMediaCloudinaryPublicId));
 
   carouselUpload.append("media", new Blob([validPng], { type: "image/png" }), "photo-1.png");
   carouselUpload.append("media", new Blob([validPng], { type: "image/png" }), "photo-2.png");
@@ -299,13 +339,8 @@ test("API enforces same-origin writes, admin CSRF, route access, and upload sign
   const updatedCarouselItem = await updatedCarouselResponse.json();
   assert.equal(updatedCarouselItem.media.length, 3);
 
-  const carouselFilePaths = carouselItem.media.map((media) =>
-    path.join(tempDir, "uploads", path.basename(media.mediaUrl))
-  );
-  carouselFilePaths.push(
-    path.join(tempDir, "uploads", path.basename(updatedCarouselItem.media[2].mediaUrl))
-  );
-  assert.ok(carouselFilePaths.every((filePath) => fs.existsSync(filePath)));
+  const carouselMedia = [...carouselItem.media, updatedCarouselItem.media[2]];
+  assert.ok(carouselMedia.every((media) => uploadedAssets.has(media.cloudinaryPublicId)));
 
   const removedCarouselItem = await fetch(
     `${origin}/api/categories/cat-premium-decorations/items/${carouselItem.id}`,
@@ -315,7 +350,7 @@ test("API enforces same-origin writes, admin CSRF, route access, and upload sign
     }
   );
   assert.equal(removedCarouselItem.status, 200);
-  assert.ok(carouselFilePaths.every((filePath) => !fs.existsSync(filePath)));
+  assert.ok(carouselMedia.every((media) => !uploadedAssets.has(media.cloudinaryPublicId)));
 
   const fakeImage = new FormData();
   fakeImage.set("title", "Spoofed image");

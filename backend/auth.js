@@ -1,65 +1,12 @@
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import { promisify } from "node:util";
-import {
-  DATA_DIR,
-  ensurePersistentDirectory,
-  ensurePrivateDirectory,
-  isPathWithin,
-} from "./storage.js";
+import { getCollection, runDbTransaction } from "./db.js";
 
 const scrypt = promisify(scryptCallback);
-const configuredAuthFile = process.env.ADMIN_AUTH_FILE || "";
-if (process.env.NODE_ENV === "production" && !configuredAuthFile) {
-  throw new Error("ADMIN_AUTH_FILE must point to a persistent file in production.");
-}
-if (process.env.NODE_ENV === "production" && !path.isAbsolute(configuredAuthFile)) {
-  throw new Error("ADMIN_AUTH_FILE must be an absolute path in production.");
-}
-const AUTH_FILE = path.resolve(
-  configuredAuthFile || path.join(import.meta.dirname, "data", "admin-auth.json")
-);
-const isProduction = process.env.NODE_ENV === "production";
-if (isProduction && !isPathWithin(DATA_DIR, AUTH_FILE)) {
-  throw new Error("ADMIN_AUTH_FILE must be inside DB_DIR in production.");
-}
 const PASSWORD_BYTES = 64;
 const PASSWORD_RESET_TTL_MS = 15 * 60 * 1000;
-const passwordResetTokens = new Map();
-const sessions = new Map();
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
-
-function readAccount() {
-  if (isProduction) {
-    ensurePersistentDirectory(path.dirname(AUTH_FILE), DATA_DIR);
-  }
-  if (!fs.existsSync(AUTH_FILE)) return null;
-  return JSON.parse(fs.readFileSync(AUTH_FILE, "utf8"));
-}
-
-function writeAccount(account) {
-  const accountDir = path.dirname(AUTH_FILE);
-  if (isProduction) {
-    ensurePersistentDirectory(accountDir, DATA_DIR);
-  } else {
-    ensurePrivateDirectory(accountDir);
-  }
-  const temporaryPath = `${AUTH_FILE}.${randomBytes(8).toString("hex")}.tmp`;
-  let descriptor;
-  try {
-    descriptor = fs.openSync(temporaryPath, "wx", 0o600);
-    fs.writeFileSync(descriptor, JSON.stringify(account, null, 2), "utf8");
-    fs.fsyncSync(descriptor);
-    fs.closeSync(descriptor);
-    descriptor = undefined;
-    fs.renameSync(temporaryPath, AUTH_FILE);
-    if (process.platform !== "win32") fs.chmodSync(AUTH_FILE, 0o600);
-  } finally {
-    if (descriptor !== undefined) fs.closeSync(descriptor);
-    if (fs.existsSync(temporaryPath)) fs.unlinkSync(temporaryPath);
-  }
-}
+const ACCOUNT_ID = "auth:account";
 
 function normalizedEmail(value) {
   const email = String(value || "").trim().toLowerCase();
@@ -107,28 +54,120 @@ function publicProfile(account) {
   };
 }
 
-export function hasAdminAccount() {
-  return Boolean(readAccount());
+async function readAccount(session) {
+  return getCollection().findOne(
+    { _id: ACCOUNT_ID, kind: "admin-account" },
+    session ? { session } : undefined,
+  );
+}
+
+function tokenHash(token) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+function hashesMatch(actualValue, expectedHex) {
+  const actual = Buffer.from(actualValue);
+  const expected = Buffer.from(expectedHex, "hex");
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+export async function hasAdminAccount() {
+  return Boolean(await readAccount());
 }
 
 export async function createAdminAccount({ name, email, password }) {
-  if (readAccount()) throw new Error("An admin account already exists.");
   const account = await buildAccount({ name, email, password });
-  if (readAccount()) throw new Error("An admin account already exists.");
-  writeAccount(account);
+  try {
+    await runDbTransaction(async (session) => {
+      if (await readAccount(session)) throw new Error("An admin account already exists.");
+      await getCollection().insertOne(
+        { _id: ACCOUNT_ID, kind: "admin-account", ...account },
+        { session },
+      );
+    });
+  } catch (error) {
+    if (error?.code === 11000) throw new Error("An admin account already exists.");
+    throw error;
+  }
   return publicProfile(account);
 }
 
 export async function replaceAdminAccount({ name, email, password }) {
   const account = await buildAccount({ name, email, password });
-  writeAccount(account);
-  passwordResetTokens.clear();
-  removeAllAdminSessions();
+  await runDbTransaction(async (session) => {
+    await getCollection().replaceOne(
+      { _id: ACCOUNT_ID },
+      { _id: ACCOUNT_ID, kind: "admin-account", ...account },
+      { upsert: true, session },
+    );
+    await getCollection().deleteMany(
+      { kind: { $in: ["admin-session", "password-reset"] } },
+      { session },
+    );
+  });
+  return publicProfile(account);
+}
+
+export function validateAdminImportAccount(sourceAccount) {
+  if (
+    !sourceAccount
+    || typeof sourceAccount !== "object"
+    || typeof sourceAccount.salt !== "string"
+    || !/^[a-f0-9]{32}$/i.test(sourceAccount.salt)
+    || typeof sourceAccount.passwordHash !== "string"
+    || !/^[a-f0-9]{128}$/i.test(sourceAccount.passwordHash)
+  ) {
+    throw new Error("The source admin account is invalid; the account was not imported.");
+  }
+  const account = {
+    name: validatedName(sourceAccount.name),
+    email: normalizedEmail(sourceAccount.email),
+    salt: sourceAccount.salt,
+    passwordHash: sourceAccount.passwordHash,
+    logoDataUrl: validatedLogo(sourceAccount.logoDataUrl || ""),
+    createdAt: typeof sourceAccount.createdAt === "string"
+      ? sourceAccount.createdAt
+      : new Date().toISOString(),
+  };
+  return account;
+}
+
+function accountsMatch(existing, account) {
+  return existing.email === account.email
+    && existing.salt === account.salt
+    && existing.passwordHash === account.passwordHash;
+}
+
+export async function assertAdminImportSafe(sourceAccount) {
+  const account = validateAdminImportAccount(sourceAccount);
+  const existing = await readAccount();
+  if (existing && !accountsMatch(existing, account)) {
+    throw new Error("A different admin account already exists; refusing to overwrite it.");
+  }
+}
+
+export async function importAdminAccount(sourceAccount, session) {
+  const account = validateAdminImportAccount(sourceAccount);
+  const importRecord = async (activeSession) => {
+    const existing = await readAccount(activeSession);
+    if (!existing) {
+      await getCollection().insertOne(
+        { _id: ACCOUNT_ID, kind: "admin-account", ...account },
+        { session: activeSession },
+      );
+      return;
+    }
+    if (!accountsMatch(existing, account)) {
+      throw new Error("A different admin account already exists; refusing to overwrite it.");
+    }
+  };
+  if (session) await importRecord(session);
+  else await runDbTransaction(importRecord);
   return publicProfile(account);
 }
 
 export async function authenticateAdmin(emailValue, password) {
-  const account = readAccount();
+  const account = await readAccount();
   const email = String(emailValue || "").trim().toLowerCase();
   if (!account || email !== account.email || typeof password !== "string") {
     await passwordHash(String(password || ""), "admin-login-dummy-salt");
@@ -136,62 +175,60 @@ export async function authenticateAdmin(emailValue, password) {
   }
 
   const actual = await passwordHash(password, account.salt);
-  const expected = Buffer.from(account.passwordHash, "hex");
-  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
+  if (!hashesMatch(actual, account.passwordHash)) return null;
   return publicProfile(account);
 }
 
-function resetTokenHash(token) {
-  return createHash("sha256").update(token).digest("hex");
-}
-
-function findPasswordReset(token, now = Date.now()) {
-  if (typeof token !== "string" || !token) return null;
-  const hash = resetTokenHash(token);
-  const entry = passwordResetTokens.get(hash);
-  if (!entry || entry.expiresAt <= now) {
-    passwordResetTokens.delete(hash);
-    return null;
-  }
-  return { hash, entry };
-}
-
-export function createPasswordResetToken(emailValue) {
+export async function createPasswordResetToken(emailValue) {
   const email = String(emailValue || "").trim().toLowerCase();
-  const account = readAccount();
+  const account = await readAccount();
   if (!account || email !== account.email) return null;
 
-  const now = Date.now();
-  for (const [hash, entry] of passwordResetTokens) {
-    if (entry.expiresAt <= now) passwordResetTokens.delete(hash);
-  }
   const token = randomBytes(32).toString("base64url");
-  passwordResetTokens.set(resetTokenHash(token), {
+  const hash = tokenHash(token);
+  await getCollection().insertOne({
+    _id: `auth:reset:${hash}`,
+    kind: "password-reset",
     email: account.email,
-    expiresAt: now + PASSWORD_RESET_TTL_MS,
+    expiresAt: new Date(Date.now() + PASSWORD_RESET_TTL_MS),
   });
   return token;
 }
 
-export function isPasswordResetTokenValid(token, now = Date.now()) {
-  return Boolean(findPasswordReset(token, now));
+export async function isPasswordResetTokenValid(token, now = Date.now()) {
+  if (typeof token !== "string" || !token) return false;
+  const reset = await getCollection().findOne({
+    _id: `auth:reset:${tokenHash(token)}`,
+    kind: "password-reset",
+  });
+  return Boolean(reset && reset.expiresAt.getTime() > now);
 }
 
 export async function resetAdminPassword(token, newPassword) {
   const password = validatedPassword(newPassword);
-  const reset = findPasswordReset(token);
-  const account = readAccount();
-  if (!reset || !account || account.email !== reset.entry.email) {
+  if (typeof token !== "string" || !token) {
     throw new Error("Password reset link is invalid or expired.");
   }
-
-  const salt = randomBytes(16).toString("hex");
-  account.salt = salt;
-  account.passwordHash = (await passwordHash(password, salt)).toString("hex");
-  writeAccount(account);
-  passwordResetTokens.clear();
-  removeAllAdminSessions();
-  return publicProfile(account);
+  const hash = tokenHash(token);
+  await runDbTransaction(async (session) => {
+    const collection = getCollection();
+    const reset = await collection.findOne(
+      { _id: `auth:reset:${hash}`, kind: "password-reset" },
+      { session },
+    );
+    const account = await readAccount(session);
+    if (!reset || reset.expiresAt.getTime() <= Date.now() || !account || account.email !== reset.email) {
+      throw new Error("Password reset link is invalid or expired.");
+    }
+    const salt = randomBytes(16).toString("hex");
+    account.salt = salt;
+    account.passwordHash = (await passwordHash(password, salt)).toString("hex");
+    await collection.replaceOne({ _id: ACCOUNT_ID }, account, { session });
+    await collection.deleteMany(
+      { kind: { $in: ["admin-session", "password-reset"] } },
+      { session },
+    );
+  });
 }
 
 function validatedLogo(value) {
@@ -221,67 +258,95 @@ export async function updateAdminProfile({
   newPassword,
   logoDataUrl,
 }) {
-  const account = readAccount();
-  if (!account) throw new Error("Admin account is not configured.");
+  let updatedAccount;
+  await runDbTransaction(async (session) => {
+    const account = await readAccount(session);
+    if (!account) throw new Error("Admin account is not configured.");
 
-  account.name = validatedName(name);
-  account.email = normalizedEmail(email);
-  if (logoDataUrl !== undefined) account.logoDataUrl = validatedLogo(logoDataUrl);
+    account.name = validatedName(name);
+    account.email = normalizedEmail(email);
+    if (logoDataUrl !== undefined) account.logoDataUrl = validatedLogo(logoDataUrl);
 
-  if (newPassword) {
-    const currentHash = await passwordHash(String(currentPassword || ""), account.salt);
-    const expectedHash = Buffer.from(account.passwordHash, "hex");
-    if (currentHash.length !== expectedHash.length || !timingSafeEqual(currentHash, expectedHash)) {
-      throw new Error("Current password is incorrect.");
+    if (newPassword) {
+      const currentHash = await passwordHash(String(currentPassword || ""), account.salt);
+      if (!hashesMatch(currentHash, account.passwordHash)) {
+        throw new Error("Current password is incorrect.");
+      }
+      const salt = randomBytes(16).toString("hex");
+      account.salt = salt;
+      account.passwordHash = (await passwordHash(validatedPassword(newPassword), salt)).toString("hex");
     }
-    const salt = randomBytes(16).toString("hex");
-    account.salt = salt;
-    account.passwordHash = (await passwordHash(validatedPassword(newPassword), salt)).toString("hex");
-    passwordResetTokens.clear();
-  }
 
-  writeAccount(account);
-  return publicProfile(account);
+    await getCollection().replaceOne({ _id: ACCOUNT_ID }, account, { session });
+    if (newPassword) {
+      await getCollection().deleteMany(
+        { kind: { $in: ["admin-session", "password-reset"] } },
+        { session },
+      );
+    }
+    updatedAccount = account;
+  });
+  return publicProfile(updatedAccount);
 }
 
-export function createAdminSession() {
-  const now = Date.now();
-  for (const [token, session] of sessions) {
-    if (session.expiresAt <= now) sessions.delete(token);
-  }
+export async function createAdminSession() {
+  const account = await readAccount();
+  if (!account) throw new Error("Admin account is not configured.");
   const token = randomBytes(32).toString("hex");
   const csrfToken = randomBytes(32).toString("hex");
-  sessions.set(token, { expiresAt: now + SESSION_TTL_MS, csrfToken, accountSalt: readAccount()?.salt });
+  const tokenDigest = tokenHash(token);
+  await getCollection().insertOne({
+    _id: `auth:session:${tokenDigest}`,
+    kind: "admin-session",
+    csrfHash: tokenHash(csrfToken),
+    accountSalt: account.salt,
+    expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+  });
   return { token, csrfToken, maxAgeSeconds: SESSION_TTL_MS / 1000 };
 }
 
-export function isAdminSessionValid(token) {
-  const session = sessions.get(token);
+export async function isAdminSessionValid(token) {
+  if (typeof token !== "string" || !token) return false;
+  const collection = getCollection();
+  const session = await collection.findOne({
+    _id: `auth:session:${tokenHash(token)}`,
+    kind: "admin-session",
+  });
   if (!session) return false;
-  const account = readAccount();
-  if (session.expiresAt <= Date.now() || !account || session.accountSalt !== account.salt) {
-    sessions.delete(token);
+  const account = await readAccount();
+  if (
+    session.expiresAt.getTime() <= Date.now()
+    || !account
+    || session.accountSalt !== account.salt
+  ) {
+    await collection.deleteOne({ _id: session._id });
     return false;
   }
   return true;
 }
 
-export function isAdminCsrfTokenValid(sessionToken, csrfToken) {
-  const session = sessions.get(sessionToken);
-  if (!session || session.expiresAt <= Date.now() || typeof csrfToken !== "string") return false;
-  const actual = Buffer.from(csrfToken);
-  const expected = Buffer.from(session.csrfToken);
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
+export async function isAdminCsrfTokenValid(sessionToken, csrfToken) {
+  if (typeof sessionToken !== "string" || !sessionToken || typeof csrfToken !== "string") return false;
+  const session = await getCollection().findOne({
+    _id: `auth:session:${tokenHash(sessionToken)}`,
+    kind: "admin-session",
+  });
+  return Boolean(
+    session
+    && session.expiresAt.getTime() > Date.now()
+    && hashesMatch(Buffer.from(tokenHash(csrfToken), "hex"), session.csrfHash),
+  );
 }
 
-export function removeAdminSession(token) {
-  sessions.delete(token);
+export async function removeAdminSession(token) {
+  if (!token) return;
+  await getCollection().deleteOne({ _id: `auth:session:${tokenHash(token)}` });
 }
 
-export function removeAllAdminSessions() {
-  sessions.clear();
+export async function removeAllAdminSessions() {
+  await getCollection().deleteMany({ kind: "admin-session" });
 }
 
-export function getPublicAdminProfile() {
-  return publicProfile(readAccount());
+export async function getPublicAdminProfile() {
+  return publicProfile(await readAccount());
 }
