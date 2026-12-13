@@ -360,15 +360,15 @@ body.chat-open {
   min-width: 0;
   min-height: 44px;
   padding: 10px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--line);
   border-radius: 24px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--bg);
   color: var(--ink);
   font: inherit;
 }
 
 .acts-compose input::placeholder {
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--muted);
   opacity: 1;
 }
 
@@ -543,9 +543,9 @@ body.chat-open {
   }
 
   body > header #menu {
-    background: rgba(10, 8, 5, 0.62);
+    background: var(--header-pill);
     backdrop-filter: blur(8px);
-    border: 1px solid rgba(209, 164, 80, 0.28);
+    border: 1px solid var(--header-pill-border);
     border-radius: 999px;
     padding: 4px 16px;
   }
@@ -1016,8 +1016,8 @@ body.chat-open {
   place-items: center;
   border: 0;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.18);
-  color: #fff;
+  background: var(--gold);
+  color: #2e1a05;
   font: inherit;
   font-size: 2rem;
   line-height: 1;
@@ -1027,7 +1027,7 @@ body.chat-open {
 }
 
 #services .services-arrow:hover {
-  background: rgba(255, 255, 255, 0.3);
+  background: var(--accent2);
 }
 
 #services .services-arrow[hidden] {
@@ -1614,7 +1614,7 @@ body.chat-open {
 .location-section {
   display: grid;
   gap: var(--content-gap);
-  background: #000;
+  background: var(--bg);
 }
 
 #location-section[hidden] {

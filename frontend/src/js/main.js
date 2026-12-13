@@ -8,7 +8,7 @@ import { initGallery } from "./gallery.js";
 import { getMediaRecord } from "./mediaDb.js";
 import { initReviews } from "./reviews.js";
 import { getSettings, hydrateStore } from "./store.js";
-import { applyDesignTheme } from "./theme.js";
+import { applyDesignTheme, initColorMode } from "./theme.js";
 import { getSafeWebUrl, normalizeWhatsAppUrl } from "./utils.js";
 import { initWidgets } from "./widget.js";
 
@@ -470,6 +470,7 @@ function initSmoothScroll() {
 }
 
 async function boot() {
+  initColorMode();
   document.body.classList.add("intro-pending");
   await hydrateStore();
   const heroMediaInfo = await applySettings();

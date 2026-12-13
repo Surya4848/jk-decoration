@@ -27,9 +27,9 @@ body > header {
 
 body > header > .logo,
 body > header > nav.icons {
-  background: rgba(10, 8, 5, 0.62);
+  background: var(--header-pill);
   backdrop-filter: blur(8px);
-  border: 1px solid rgba(209, 164, 80, 0.28);
+  border: 1px solid var(--header-pill-border);
   border-radius: 999px;
 }
 
@@ -44,6 +44,31 @@ body > header > .logo.gold {
 
 body > header > nav.icons {
   padding: 2px 6px;
+}
+
+.theme-toggle {
+  position: fixed;
+  top: calc(68px + env(safe-area-inset-top, 0px));
+  right: max(16px, calc((100% - 1160px) / 2));
+  z-index: 21;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--gold2);
+  box-shadow: var(--shadow);
+  font: 600 1.2rem/1 var(--font-body);
+  cursor: pointer;
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.theme-toggle:hover {
+  transform: translateY(-1px);
+  border-color: var(--gold);
 }
 
 #album .stk,
@@ -77,7 +102,7 @@ body > header.scrolled nav.icons button,
 #gpage .stk.scrolled .back,
 #dpage .stk.scrolled .logo,
 #dpage .stk.scrolled .back {
-  color: #fff;
+  color: var(--ink);
 }
 
 body > header.scrolled .logo.gold,
@@ -119,7 +144,7 @@ header > .logo {
 #dpage header .logo.gold {
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.72);
+  background: var(--header-pill);
   color: var(--gold2);
   -webkit-text-fill-color: var(--gold2);
 }
@@ -209,7 +234,7 @@ nav.icons a[hidden] {
   width: min(280px, calc(100vw - 24px));
   max-height: 0;
   overflow: hidden;
-  background: rgba(10, 8, 5, 0.96);
+  background: var(--card);
   z-index: 19;
   padding: 0 16px;
   border: 1px solid transparent;
@@ -262,13 +287,14 @@ nav.icons a[hidden] {
   place-items: center;
   text-align: center;
   padding: 76px 20px 44px;
-  color: #fff5e1;
-  background: radial-gradient(circle at 50% 18%, #5c3311 0%, #2e1a05 48%, #0a0805 88%, #000 100%);
+  color: var(--ink);
+  background: var(--hero-background);
   overflow: hidden;
   transition: min-height 0.75s cubic-bezier(0.22, 1, 0.36, 1), padding 0.6s ease;
 }
 
 .hero.has-media {
+  color: #fff5e1;
   min-height: 100vh;
   min-height: 100svh;
   min-height: 100dvh;
@@ -285,7 +311,7 @@ nav.icons a[hidden] {
   max-width: none;
   margin-inline: 0;
   padding-bottom: 16px;
-  background: #000;
+  background: var(--bg);
 }
 
 #owner-profile {
@@ -295,11 +321,11 @@ nav.icons a[hidden] {
   max-width: none;
   margin-inline: 0;
   padding-top: 0;
-  background: #000;
+  background: var(--bg);
 }
 
 #owner-profile .owner-profile-card {
-  background: #000;
+  background: var(--card);
 }
 
 #about,
@@ -310,7 +336,7 @@ footer {
   width: 100%;
   max-width: none;
   margin-inline: 0;
-  background: #000;
+  background: var(--bg);
 }
 
 .hero-services {
@@ -342,7 +368,7 @@ footer {
   left: 50%;
   width: 100vw;
   content: "";
-  background: #000;
+  background: var(--bg);
   transform: translateX(-50%);
   pointer-events: none;
 }
@@ -378,8 +404,8 @@ body.intro-live .hero.has-media {
   height: 44px;
   place-items: center;
   color: var(--gold2);
-  background: rgba(10, 8, 5, 0.48);
-  border: 1px solid rgba(242, 215, 164, 0.72);
+  background: var(--card);
+  border: 1px solid var(--gold);
   border-radius: 50%;
   opacity: 0;
   transform: translateX(-50%);
@@ -460,7 +486,7 @@ body.intro-revealed .hero .in .btn {
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.35) 1px, transparent 2px) 0 0 / 34px 34px;
+  background: radial-gradient(circle, var(--hero-speckle) 1px, transparent 2px) 0 0 / 34px 34px;
   animation: drift 18s linear infinite;
   opacity: 0.5;
 }
@@ -477,6 +503,7 @@ body.intro-revealed .hero .in .btn {
   left: 50%;
   transform: translateX(-50%);
   width: clamp(160px, 24vw, 240px);
+  color: var(--gold2);
   opacity: 0.9;
 }
 
@@ -491,14 +518,25 @@ body.intro-revealed .hero .in .btn {
   max-width: 18ch;
   margin-inline: auto;
   line-height: 1.15;
-  text-shadow: 0 3px 14px rgba(0, 0, 0, 0.45);
+  text-shadow: none;
 }
 
 .hero p {
   margin: 12px auto 22px;
   max-width: 40ch;
   font-size: clamp(0.98rem, 1.5vw, 1.15rem);
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  text-shadow: none;
+}
+
+.hero.has-media h1,
+.hero.has-media p {
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.48);
+}
+
+.hero.has-video .in h1,
+.hero.has-video .in p {
+  color: #f2d7a4;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 
 section {

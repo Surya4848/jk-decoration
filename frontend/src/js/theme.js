@@ -30,6 +30,35 @@ const SYSTEM_FONTS = new Set([
   "ui-serif",
 ]);
 
+const COLOR_MODE_KEY = "jk-decoration-color-mode";
+
+export function initColorMode() {
+  const root = document.documentElement;
+  const toggle = document.getElementById("theme-toggle");
+  if (!toggle) return;
+
+  const savedMode = window.localStorage.getItem(COLOR_MODE_KEY);
+  if (savedMode === "light" || savedMode === "dark") root.dataset.theme = savedMode;
+
+  const syncToggle = () => {
+    const isDark = root.dataset.theme === "dark";
+    const label = isDark ? "Switch to light mode" : "Switch to dark mode";
+    toggle.textContent = isDark ? "\u2600" : "\u263E";
+    toggle.setAttribute("aria-label", label);
+    toggle.setAttribute("aria-pressed", String(isDark));
+    toggle.title = label;
+  };
+
+  toggle.addEventListener("click", () => {
+    const nextMode = root.dataset.theme === "dark" ? "light" : "dark";
+    root.dataset.theme = nextMode;
+    window.localStorage.setItem(COLOR_MODE_KEY, nextMode);
+    syncToggle();
+  });
+
+  syncToggle();
+}
+
 export function normalizeFontFamily(value) {
   let family = String(value || "").trim();
   if (/^font-family\s*:/i.test(family)) {

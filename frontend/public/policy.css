@@ -4,13 +4,13 @@
 
 body {
   margin: 0;
-  background: #100b08;
-  color: #fff5e1;
+  background: #fffdf9;
+  color: #34291b;
   font: 16px/1.7 Poppins, system-ui, sans-serif;
 }
 
 a {
-  color: #f2d7a4;
+  color: #76551d;
 }
 
 .policy-header,
@@ -25,11 +25,11 @@ a {
 
 .policy-header {
   padding: 24px 0;
-  border-bottom: 1px solid #ffffff24;
+  border-bottom: 1px solid #e9dec9;
 }
 
 .policy-brand {
-  color: #f2d7a4;
+  color: #90651c;
   font: 700 1.35rem/1.2 "Playfair Display", Georgia, serif;
   text-decoration: none;
 }
@@ -46,8 +46,8 @@ a {
 
 .policy-card {
   padding: clamp(24px, 5vw, 48px);
-  background: #1b120d;
-  border: 1px solid #ffffff1f;
+  background: #ffffff;
+  border: 1px solid #e9dec9;
   border-radius: 20px;
 }
 
@@ -59,19 +59,19 @@ h2 {
 
 h1 {
   margin: 0 0 8px;
-  color: #f2d7a4;
+  color: #90651c;
   font-size: clamp(2rem, 5vw, 3rem);
 }
 
 .policy-updated {
   margin: 0 0 32px;
-  color: #c9bda9;
+  color: #6d6252;
   font-size: 0.9rem;
 }
 
 h2 {
   margin: 28px 0 8px;
-  color: #f2d7a4;
+  color: #90651c;
   font-size: 1.25rem;
 }
 
@@ -86,7 +86,7 @@ ul {
 
 .policy-footer {
   padding: 0 0 32px;
-  color: #c9bda9;
+  color: #6d6252;
   font-size: 0.9rem;
 }
 

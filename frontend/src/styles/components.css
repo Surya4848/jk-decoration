@@ -1,7 +1,7 @@
 .btn {
   display: inline-block;
   background: linear-gradient(135deg, var(--accent2), var(--accent));
-  color: #fff5e1;
+  color: #2e1a05;
   border: 0;
   padding: 12px 26px;
   border-radius: 30px;
@@ -63,8 +63,8 @@
   overflow: hidden;
   border: 1px solid transparent;
   border-radius: 16px;
-  background: #fffaf0;
-  color: #2e1a05;
+  background: var(--card);
+  color: var(--ink);
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.24);
   transition: border-color 0.3s ease, box-shadow 0.3s ease;
 }
@@ -234,7 +234,7 @@
 }
 
 .album-product-open h3 {
-  color: #2e1a05;
+  color: var(--ink);
   font-size: 1.15rem;
   min-height: 2.4em;
   margin: 0;
@@ -246,7 +246,7 @@
   overflow: hidden;
   margin: 0;
   padding: 0 var(--card-padding) 12px;
-  color: #5c3311;
+  color: var(--muted);
   font-size: 0.9rem;
   line-height: 1.45;
   -webkit-box-orient: vertical;
@@ -280,8 +280,8 @@
 
 .album-book-now {
   flex: 1;
-  background: #f58b00;
-  color: #fff;
+  background: var(--gold);
+  color: #2e1a05;
   transition: filter 0.2s ease, box-shadow 0.2s ease;
 }
 
@@ -294,8 +294,8 @@
 .album-share {
   flex: 0 0 42px;
   padding: 0;
-  background: #fff1c1;
-  color: #5c3311;
+  background: var(--gold);
+  color: #2e1a05;
 }
 
 .album-share svg {
@@ -306,7 +306,7 @@
 
 .album-empty {
   grid-column: 1 / -1;
-  color: #fff5e1;
+  color: var(--muted);
   text-align: center;
   padding: 28px 18px;
 }
@@ -341,8 +341,8 @@
   padding: var(--card-padding);
   border: 1px solid rgba(184, 134, 27, 0.35);
   border-radius: 16px;
-  background: #fffaf0;
-  color: #2e1a05;
+  background: var(--card);
+  color: var(--ink);
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.2);
 }
 
@@ -374,14 +374,14 @@
 
 .album-item-detail-category {
   margin: 0;
-  color: #994b00;
+  color: var(--gold2);
   font-size: 0.85rem;
   font-weight: 600;
 }
 
 .album-item-detail-title {
   margin: 0;
-  color: #2e1a05;
+  color: var(--ink);
   font-size: clamp(1.6rem, 3vw, 2.4rem);
   overflow-wrap: anywhere;
 }
@@ -655,11 +655,12 @@ textarea.bad {
   width: 100%;
   max-width: 400px;
   overflow: visible;
-  background: #050403;
-  border: 1px solid rgba(185, 124, 57, 0.4);
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
   border-radius: 24px;
   padding: 18px 20px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55), 0 0 32px rgba(153, 89, 37, 0.14);
+  box-shadow: var(--shadow);
   transform: translateY(60px) scale(0.96);
   transition: transform 0.55s cubic-bezier(0.22, 0.8, 0.3, 1);
 }
@@ -727,7 +728,7 @@ textarea.bad {
   padding: 2px 4px;
   font-size: clamp(1.75rem, 6vw, 2.25rem);
   line-height: 1;
-  color: #6f5333;
+  color: var(--muted);
   cursor: pointer;
   transition: transform 0.2s, color 0.2s;
 }
@@ -994,7 +995,7 @@ textarea.bad {
   height: 9px;
   border-radius: 50%;
   border: 0;
-  background: #5c3311;
+  background: var(--gold2);
   padding: 0;
   cursor: pointer;
   transition: 0.3s;
@@ -1238,9 +1239,9 @@ body.intro-revealed .catw {
   position: relative;
   min-height: 42px;
   padding: 8px 16px;
-  border: 1px solid rgba(209, 164, 80, 0.32);
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgba(255, 245, 225, 0.035);
+  background: var(--card);
   color: var(--muted);
   font: 500 0.88rem var(--font-body);
   cursor: pointer;
@@ -1439,13 +1440,13 @@ body.intro-revealed .catw {
 
 .album-item-detail-description {
   margin: 0;
-  color: #5c3311;
+  color: var(--muted);
   line-height: 1.7;
 }
 
 .album-item-detail-subtitle {
   margin: 0;
-  color: #5c3311;
+  color: var(--muted);
   font-weight: 600;
 }
 
@@ -1454,7 +1455,7 @@ body.intro-revealed .catw {
   gap: 6px;
   margin: 0;
   padding-left: 20px;
-  color: #5c3311;
+  color: var(--muted);
 }
 
 .album-item-detail-info .album-product-actions {
@@ -1499,24 +1500,24 @@ body.intro-revealed .catw {
 #contact { display: block; padding-block: clamp(28px, 5vw, 56px); }
 .wizard {
   width: min(470px, 100%); margin-inline: auto; padding: 26px 24px 22px; text-align: center;
-  background: linear-gradient(180deg, #2a1410 0%, #170d0b 60%, #100a08 100%);
-  border: 1px solid rgba(209, 164, 80, 0.22); border-radius: 18px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  background: linear-gradient(180deg, var(--card), var(--bg));
+  border: 1px solid var(--line); border-radius: 18px;
+  box-shadow: var(--shadow);
 }
 .wz-kicker, .wz-step { font-size: 0.68rem; letter-spacing: 0.16em; text-transform: uppercase; font-weight: 500; color: var(--gold2); margin: 0 0 8px; }
-.wz-progress { height: 3px; background: rgba(209, 164, 80, 0.18); border-radius: 3px; margin: 10px 0 24px; overflow: hidden; }
+.wz-progress { height: 3px; background: var(--line); border-radius: 3px; margin: 10px 0 24px; overflow: hidden; }
 .wz-progress span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #a66b2e, #f2d7a4); transition: width 0.35s ease; }
 .wz-title { font-size: clamp(1.25rem, 3.4vw, 1.6rem); color: var(--gold); margin: 0 0 18px; }
 .wz-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .wz-chip {
   font: inherit; font-size: 0.85rem; font-weight: 500; color: var(--ink); cursor: pointer;
-  background: transparent; border: 1px solid rgba(242, 215, 164, 0.4); border-radius: 999px; padding: 8px 16px;
+  background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px;
   transition: background 0.2s, border-color 0.2s, color 0.2s;
 }
 .wz-chip:hover, .wz-chip[aria-pressed="true"] { background: rgba(209, 164, 80, 0.18); border-color: var(--gold2); color: var(--gold2); }
 .wz-input {
-  width: 100%; font: inherit; color: var(--ink); background: rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(242, 215, 164, 0.3); border-radius: 12px; padding: 12px 14px;
+  width: 100%; font: inherit; color: var(--ink); background: var(--card);
+  border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
 }
 .wz-input:focus { outline: 2px solid var(--gold2); outline-offset: 1px; }
 .wz-hint { font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
