@@ -75,7 +75,7 @@ app.use((req, res, next) => {
     const origin = req.get("origin");
     let expectedOrigin = "";
     try {
-      expectedOrigin = requestOrigin(req);
+      expectedOrigin = config.publicOrigin || requestOrigin(req);
     } catch {
       expectedOrigin = "";
     }

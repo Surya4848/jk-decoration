@@ -10,7 +10,11 @@ function importConfig(overrides) {
   for (const key of ["TRUST_PROXY", "PUBLIC_ORIGIN", "TLS_KEY_PATH", "TLS_CERT_PATH", "ADMIN_SETUP_KEY"]) {
     if (!(key in overrides)) delete env[key];
   }
-  return spawnSync(process.execPath, ["--input-type=module", "-e", 'import("./config.js")'], {
+  return spawnSync(process.execPath, [
+    "--input-type=module",
+    "-e",
+    'import("./config.js").then(({ config }) => console.log(JSON.stringify(config)))',
+  ], {
     cwd: backendDir,
     env,
     encoding: "utf8",
@@ -50,4 +54,16 @@ test("invalid port and unsupported proxy values are rejected", () => {
   const invalidProxy = importConfig({ NODE_ENV: "development", PORT: "3010", TRUST_PROXY: "true" });
   assert.notEqual(invalidProxy.status, 0);
   assert.match(invalidProxy.stderr, /TRUST_PROXY must be a positive hop count/);
+});
+
+test("production defaults to an externally reachable host with a trusted proxy", () => {
+  const production = importConfig({
+    NODE_ENV: "production",
+    PORT: "3010",
+    TRUST_PROXY: "1",
+    PUBLIC_ORIGIN: "https://jk-decoration.vercel.app",
+    ADMIN_SETUP_KEY: "a".repeat(32),
+  });
+  assert.equal(production.status, 0, production.stderr);
+  assert.equal(JSON.parse(production.stdout).host, "0.0.0.0");
 });
