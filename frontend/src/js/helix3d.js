@@ -164,7 +164,7 @@ export function mountGalleryHelix(stage, items, onOpenFallback) {
   const geometry = new CylinderGeometry(RADIUS, RADIUS, PANEL_H, lowPower ? 14 : 28, 1, true, -PANEL_W / RADIUS / 2, PANEL_W / RADIUS);
   geometry.translate(0, 0, -RADIUS);
   const panels = [];
-  const panelCount = lowPower ? Math.min(PANELS, 8) : PANELS;
+  const panelCount = PANELS;
   for (let i = 0; i < panelCount; i += 1) {
     const index = i % items.length;
     const mesh = new Mesh(

@@ -309,11 +309,6 @@ async function applySettings() {
   return heroMediaInfo;
 }
 
-let revealedAt = 0;
-let isHeroSnapActive = false;
-let heroSnapDirection = 0;
-let hasSnappedFromHero = false;
-
 function setupIntroSequence(heroMediaInfo) {
   const splash = document.getElementById("splash");
   const body = document.body;
@@ -335,7 +330,6 @@ function setupIntroSequence(heroMediaInfo) {
   function revealSite() {
     if (revealed) return;
     revealed = true;
-    revealedAt = Date.now();
     clearTimeout(fallbackTimer);
     removeInteractionListeners();
 
@@ -462,171 +456,17 @@ function initHeaderScroll() {
   }
 }
 
-function initHeroToDecorationsSnap(lenis) {
-  const services = document.getElementById("services");
-  const hero = document.querySelector(".hero");
-  if (!services || !hero || hero.nextElementSibling !== services) return;
-  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-  const heroServices = hero.closest(".hero-services");
-  if (heroServices) {
-    const videoLayerObserver = new IntersectionObserver((entries) => {
-      hero.classList.toggle("video-background-pinned", entries.some((entry) => entry.isIntersecting));
-    });
-    videoLayerObserver.observe(heroServices);
-  }
-
-  let touchStartY = null;
-
-  function hasOverlayOpen() {
-    return Boolean(document.querySelector("#lb.open, #rv.open, #album.open, #gpage.open, #dpage.open, #menu.open"));
-  }
-
-  function canSnapFromHero() {
-    if (hasSnappedFromHero) return false;
-    if (!document.body.classList.contains("intro-revealed")) return false;
-    if (Date.now() - revealedAt < 450) return false;
-    if (hasOverlayOpen()) return false;
-    return window.scrollY < Math.max(40, services.offsetTop - 90);
-  }
-
-  function canSnapToHero() {
-    if (!document.body.classList.contains("intro-revealed")) return false;
-    if (Date.now() - revealedAt < 450) return false;
-    if (hasOverlayOpen() || window.scrollY < 40) return false;
-    return services.getBoundingClientRect().top >= -80;
-  }
-
-  function cancelSnap() {
-    const interruptedDirection = heroSnapDirection;
-    isHeroSnapActive = false;
-    heroSnapDirection = 0;
-    if (interruptedDirection < 0) hasSnappedFromHero = false;
-    lenis.scrollTo(window.scrollY, { immediate: true });
-  }
-
-  function snapTo(e, target, direction) {
-    if (e?.cancelable) e.preventDefault();
-    if (isHeroSnapActive) return;
-    isHeroSnapActive = true;
-    heroSnapDirection = direction;
-    if (direction > 0) hasSnappedFromHero = true;
-    lenis.scrollTo(target, {
-      duration: 0.8,
-      immediate: reducedMotion,
-      onComplete: () => {
-        if (heroSnapDirection !== direction) return;
-        isHeroSnapActive = false;
-        heroSnapDirection = 0;
-      },
-    });
-  }
-
-  window.addEventListener(
-    "scroll",
-    () => {
-      if (window.scrollY < 40) hasSnappedFromHero = false;
-    },
-    { passive: true }
-  );
-
-  window.addEventListener(
-    "wheel",
-    (e) => {
-      if (isHeroSnapActive) return;
-      if (e.deltaY > 4 && canSnapFromHero()) {
-        snapTo(e, services, 1);
-      } else if (e.deltaY < -4 && canSnapToHero()) {
-        snapTo(e, 0, -1);
-      }
-    },
-    { passive: false }
-  );
-
-  window.addEventListener(
-    "touchstart",
-    (e) => {
-      touchStartY = e.touches[0]?.clientY ?? null;
-    },
-    { passive: true }
-  );
-
-  window.addEventListener(
-    "touchmove",
-    (e) => {
-      if (isHeroSnapActive) {
-        const currentY = e.touches[0]?.clientY ?? touchStartY;
-        const pageDelta = touchStartY === null ? 0 : touchStartY - currentY;
-        if (
-          touchStartY === null ||
-          Math.abs(pageDelta) <= 16 ||
-          Math.sign(pageDelta) === heroSnapDirection
-        ) {
-          if (e.cancelable) e.preventDefault();
-          return;
-        }
-        cancelSnap();
-      }
-      if (touchStartY === null) return;
-      const currentY = e.touches[0]?.clientY ?? touchStartY;
-      if (touchStartY - currentY > 16 && canSnapFromHero()) {
-        touchStartY = null;
-        snapTo(e, services, 1);
-      } else if (currentY - touchStartY > 16 && canSnapToHero()) {
-        touchStartY = null;
-        snapTo(e, 0, -1);
-      }
-    },
-    { passive: false }
-  );
-
-  window.addEventListener("keydown", (e) => {
-    const tag = e.target?.tagName;
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-    if ((e.key === "ArrowDown" || e.key === "PageDown" || e.key === " ") && canSnapFromHero()) {
-      snapTo(e, services, 1);
-    } else if ((e.key === "ArrowUp" || e.key === "PageUp") && canSnapToHero()) {
-      snapTo(e, 0, -1);
-    }
-  });
-}
-
 function initSmoothScroll() {
-  const services = document.getElementById("services");
-
-  window.addEventListener(
-    "wheel",
-    (event) => {
-      if (isHeroSnapActive && event.deltaY * heroSnapDirection > 0 && event.cancelable) {
-        event.preventDefault();
-      }
-    },
-    { capture: true, passive: false }
-  );
-
-  const lenis = new Lenis({
+  new Lenis({
     autoRaf: true,
     anchors: true,
-    virtualScroll: ({ deltaY, event }) => {
-      if (!isHeroSnapActive || event.type !== "wheel") return true;
-      if (deltaY * heroSnapDirection > 0) return false;
-      const interruptedDirection = heroSnapDirection;
-      isHeroSnapActive = false;
-      heroSnapDirection = 0;
-      if (interruptedDirection < 0) hasSnappedFromHero = false;
-      lenis.scrollTo(window.scrollY, { immediate: true });
-      return true;
-    },
     prevent: (node) => {
-      if (isHeroSnapActive) return false;
       if (node.closest("#acts")) return true;
       if (!document.body.classList.contains("intro-revealed")) return true;
       if (node.closest("#lb.open, #rv.open, #album.open, #gpage.open, #dpage.open")) return true;
-      return Boolean(
-        !hasSnappedFromHero && services && window.scrollY < Math.max(40, services.offsetTop - 90)
-      );
+      return false;
     },
   });
-  return lenis;
 }
 
 async function boot() {
@@ -634,8 +474,7 @@ async function boot() {
   await hydrateStore();
   const heroMediaInfo = await applySettings();
   initHeaderScroll();
-  const lenis = initSmoothScroll();
-  initHeroToDecorationsSnap(lenis);
+  initSmoothScroll();
   initWidgets();
   initGallery();
   initReviews();
