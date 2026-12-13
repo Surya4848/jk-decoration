@@ -98,14 +98,23 @@ function shadowTexture() {
  */
 export function mountGalleryHelix(stage, items, onOpenFallback) {
   if (!items.length) return false;
+  // phones and low-memory devices get a lighter renderer
+  const lowPower =
+    window.matchMedia?.("(max-width: 820px), (pointer: coarse)")?.matches ||
+    (navigator.deviceMemory && navigator.deviceMemory <= 4) ||
+    (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
   let renderer;
   try {
-    renderer = new WebGLRenderer({ antialias: true, alpha: true });
+    renderer = new WebGLRenderer({
+      antialias: !lowPower,
+      alpha: true,
+      powerPreference: lowPower ? "low-power" : "high-performance",
+    });
   } catch {
     return false;
   }
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPower ? 1.25 : 2));
   const canvas = renderer.domElement;
   canvas.className = "gallery-helix-canvas";
   canvas.setAttribute("aria-hidden", "true");
@@ -152,10 +161,10 @@ export function mountGalleryHelix(stage, items, onOpenFallback) {
     }
   });
 
-  const geometry = new CylinderGeometry(RADIUS, RADIUS, PANEL_H, 28, 1, true, -PANEL_W / RADIUS / 2, PANEL_W / RADIUS);
+  const geometry = new CylinderGeometry(RADIUS, RADIUS, PANEL_H, lowPower ? 14 : 28, 1, true, -PANEL_W / RADIUS / 2, PANEL_W / RADIUS);
   geometry.translate(0, 0, -RADIUS);
   const panels = [];
-  const panelCount = PANELS;
+  const panelCount = lowPower ? Math.min(PANELS, 8) : PANELS;
   for (let i = 0; i < panelCount; i += 1) {
     const index = i % items.length;
     const mesh = new Mesh(

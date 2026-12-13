@@ -1,0 +1,22 @@
+/* Mobile performance: fewer repaints, no blur, lighter shadows. Loaded last. */
+@media (max-width: 820px), (pointer: coarse) {
+  *, *::before, *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .hero::after { animation: none !important; }
+  .hero-scroll-cue, .hero-scroll-cue svg { animation: none !important; }
+  .btn, .card, .rcard, .owner-profile-card, .wizard, #menu { box-shadow: none !important; }
+  .album-celebration-particle { display: none !important; }
+}
+
+@media (max-width: 820px) {
+  #services, #gallery-preview, .owner-profile, .about, #contact, .location-section, footer {
+    content-visibility: auto;
+    contain-intrinsic-size: 1px 640px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero::after { animation: none !important; }
+}

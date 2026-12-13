@@ -207,6 +207,8 @@ async function applySettings() {
     ownerPhotoUrl = ownerPhotoRecord?.url || "";
   }
   if (ownerPhotoImage) {
+    ownerPhotoImage.loading = "lazy";
+    ownerPhotoImage.decoding = "async";
     ownerPhotoImage.hidden = !ownerPhotoUrl;
     if (ownerPhotoUrl) {
       ownerPhotoImage.src = ownerPhotoUrl;
