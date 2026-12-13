@@ -18,6 +18,12 @@ test("production backend rejects plain HTTP and emits HSTS behind trusted HTTPS 
 
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "shubh-mangalam-https-"));
   const backendDir = path.resolve(import.meta.dirname, "..");
+  const storageRoot = process.platform === "linux" ? "/dev/shm" : path.join(tempDir, "data");
+  const storagePrefix = `smd-https-${path.basename(tempDir)}`;
+  const databasePath = path.join(storageRoot, `${storagePrefix}-db.json`);
+  const authFilePath = path.join(storageRoot, `${storagePrefix}-admin-auth.json`);
+  const uploadsPath = path.join(storageRoot, `${storagePrefix}-uploads`);
+  if (process.platform !== "linux") fs.mkdirSync(storageRoot, { recursive: true });
   const child = spawn(process.execPath, ["server.js"], {
     cwd: backendDir,
     env: {
@@ -28,9 +34,10 @@ test("production backend rejects plain HTTP and emits HSTS behind trusted HTTPS 
       TRUST_PROXY: "loopback",
       PUBLIC_ORIGIN: "https://example.test",
       ADMIN_SETUP_KEY: "a".repeat(32),
-      ADMIN_AUTH_FILE: path.join(tempDir, "admin-auth.json"),
-      DB_DIR: path.join(tempDir, "data"),
-      UPLOADS_DIR: path.join(tempDir, "uploads"),
+      ADMIN_AUTH_FILE: authFilePath,
+      DB_DIR: storageRoot,
+      DB_PATH: databasePath,
+      UPLOADS_DIR: uploadsPath,
       SMTP_HOST: "",
       SMTP_USER: "",
       SMTP_PASSWORD: "",
@@ -43,6 +50,12 @@ test("production backend rejects plain HTTP and emits HSTS behind trusted HTTPS 
     if (child.exitCode === null) {
       child.kill();
       await once(child, "exit");
+    }
+    if (process.platform === "linux") {
+      for (const filePath of [databasePath, authFilePath]) {
+        if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+      }
+      fs.rmSync(uploadsPath, { recursive: true, force: true });
     }
     fs.rmSync(tempDir, { recursive: true, force: true });
   });

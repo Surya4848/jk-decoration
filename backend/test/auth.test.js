@@ -7,6 +7,8 @@ import { test } from "node:test";
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "shubh-mangalam-auth-"));
 const backendDir = path.resolve(import.meta.dirname, "..");
+process.env.NODE_ENV = "test";
+process.env.DB_DIR = path.join(tempDir, "data");
 process.env.ADMIN_AUTH_FILE = path.join(tempDir, "admin-auth.json");
 
 const {
@@ -25,7 +27,8 @@ const {
 } = await import("../auth.js");
 
 test("production requires an explicit absolute admin auth file path", () => {
-  const env = { NODE_ENV: "production" };
+  const dataDir = path.join(os.tmpdir(), "auth-test-data");
+  const env = { NODE_ENV: "production", DB_DIR: dataDir };
   const missingPath = spawnSync(process.execPath, ["--input-type=module", "-e", 'import("./auth.js")'], {
     cwd: backendDir,
     env,
@@ -44,7 +47,7 @@ test("production requires an explicit absolute admin auth file path", () => {
 
   const persistentPath = spawnSync(process.execPath, ["--input-type=module", "-e", 'import("./auth.js")'], {
     cwd: backendDir,
-    env: { ...env, ADMIN_AUTH_FILE: path.join(os.tmpdir(), "admin-auth.json") },
+    env: { ...env, ADMIN_AUTH_FILE: path.join(dataDir, "admin-auth.json") },
     encoding: "utf8",
   });
   assert.equal(persistentPath.status, 0, persistentPath.stderr);

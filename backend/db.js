@@ -1,10 +1,26 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import {
+  DATA_DIR,
+  DB_PATH,
+  ensurePersistentDirectory,
+  ensurePrivateDirectory,
+  isPathWithin,
+} from "./storage.js";
 
-const DATA_DIR = path.resolve(process.env.DB_DIR || path.join(import.meta.dirname, "data"));
-const DB_PATH = path.resolve(process.env.DB_PATH || path.join(DATA_DIR, "db.json"));
-export const UPLOADS_DIR = path.resolve(process.env.UPLOADS_DIR || path.join(import.meta.dirname, "uploads"));
+const isProduction = process.env.NODE_ENV === "production";
+export const UPLOADS_DIR = path.resolve(
+  process.env.UPLOADS_DIR
+    || (isProduction ? path.join(DATA_DIR, "uploads") : path.join(import.meta.dirname, "uploads"))
+);
+
+if (isProduction && !isPathWithin(DATA_DIR, DB_PATH)) {
+  throw new Error("DB_PATH must be inside DB_DIR in production.");
+}
+if (isProduction && !isPathWithin(DATA_DIR, UPLOADS_DIR)) {
+  throw new Error("UPLOADS_DIR must be inside DB_DIR in production.");
+}
 
 export const DEFAULT_CATEGORIES = [
   { id: "cat-premium-decorations", title: "Premium Decorations", colors: ["#f3e3b3", "#d9b53f"], coverMediaUrl: "", coverMediaType: "", items: [] },
@@ -99,12 +115,14 @@ export function getDefaultDb() {
   };
 }
 
-export function ensureStorage() {
-  fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
-  fs.mkdirSync(UPLOADS_DIR, { recursive: true, mode: 0o700 });
-  if (process.platform !== "win32") {
-    fs.chmodSync(DATA_DIR, 0o700);
-    fs.chmodSync(UPLOADS_DIR, 0o700);
+export function ensureStorage({ mountInfoText } = {}) {
+  if (isProduction) {
+    ensurePersistentDirectory(DATA_DIR, DATA_DIR, mountInfoText);
+    ensurePersistentDirectory(path.dirname(DB_PATH), DATA_DIR, mountInfoText);
+    ensurePersistentDirectory(UPLOADS_DIR, DATA_DIR, mountInfoText);
+  } else {
+    ensurePrivateDirectory(DATA_DIR);
+    ensurePrivateDirectory(UPLOADS_DIR);
   }
   if (!fs.existsSync(DB_PATH)) {
     fs.writeFileSync(DB_PATH, JSON.stringify(getDefaultDb(), null, 2), { encoding: "utf8", mode: 0o600 });

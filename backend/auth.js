@@ -2,6 +2,12 @@ import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } fr
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
+import {
+  DATA_DIR,
+  ensurePersistentDirectory,
+  ensurePrivateDirectory,
+  isPathWithin,
+} from "./storage.js";
 
 const scrypt = promisify(scryptCallback);
 const configuredAuthFile = process.env.ADMIN_AUTH_FILE || "";
@@ -14,6 +20,10 @@ if (process.env.NODE_ENV === "production" && !path.isAbsolute(configuredAuthFile
 const AUTH_FILE = path.resolve(
   configuredAuthFile || path.join(import.meta.dirname, "data", "admin-auth.json")
 );
+const isProduction = process.env.NODE_ENV === "production";
+if (isProduction && !isPathWithin(DATA_DIR, AUTH_FILE)) {
+  throw new Error("ADMIN_AUTH_FILE must be inside DB_DIR in production.");
+}
 const PASSWORD_BYTES = 64;
 const PASSWORD_RESET_TTL_MS = 15 * 60 * 1000;
 const passwordResetTokens = new Map();
@@ -21,14 +31,20 @@ const sessions = new Map();
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 function readAccount() {
+  if (isProduction) {
+    ensurePersistentDirectory(path.dirname(AUTH_FILE), DATA_DIR);
+  }
   if (!fs.existsSync(AUTH_FILE)) return null;
   return JSON.parse(fs.readFileSync(AUTH_FILE, "utf8"));
 }
 
 function writeAccount(account) {
   const accountDir = path.dirname(AUTH_FILE);
-  fs.mkdirSync(accountDir, { recursive: true, mode: 0o700 });
-  if (process.platform !== "win32") fs.chmodSync(accountDir, 0o700);
+  if (isProduction) {
+    ensurePersistentDirectory(accountDir, DATA_DIR);
+  } else {
+    ensurePrivateDirectory(accountDir);
+  }
   const temporaryPath = `${AUTH_FILE}.${randomBytes(8).toString("hex")}.tmp`;
   let descriptor;
   try {

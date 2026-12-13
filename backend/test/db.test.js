@@ -5,7 +5,9 @@ import path from "node:path";
 import { test } from "node:test";
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "shubh-mangalam-db-"));
+process.env.NODE_ENV = "test";
 process.env.DB_DIR = path.join(tempDir, "data");
+process.env.DB_PATH = path.join(process.env.DB_DIR, "db.json");
 process.env.UPLOADS_DIR = path.join(tempDir, "uploads");
 
 const { ensureStorage, readDb, writeDb } = await import("../db.js");
