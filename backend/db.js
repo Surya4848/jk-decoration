@@ -220,7 +220,7 @@ export function getDefaultDb() {
   };
 }
 
-export async function connectDb(uri = process.env.MONGODB_URI) {
+export async function connectDb(uri = process.env.MONGODB_URI, { ensureIndexes = true } = {}) {
   if (collection) return collection;
   if (process.env.NODE_ENV === "test" && !uri) {
     client = new MemoryClient();
@@ -232,8 +232,10 @@ export async function connectDb(uri = process.env.MONGODB_URI) {
     collection = client.db(DATABASE_NAME).collection(COLLECTION_NAME);
   }
 
-  await collection.createIndex({ kind: 1 }, { name: "website_data_kind" });
-  await collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: "auth_expiration" });
+  if (ensureIndexes) {
+    await collection.createIndex({ kind: 1 }, { name: "website_data_kind" });
+    await collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: "auth_expiration" });
+  }
   return collection;
 }
 

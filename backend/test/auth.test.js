@@ -14,6 +14,7 @@ const {
   createPasswordResetToken,
   hasAdminAccount,
   importAdminAccount,
+  importAdminAccountIfAbsent,
   isAdminCsrfTokenValid,
   isAdminSessionValid,
   isPasswordResetTokenValid,
@@ -22,6 +23,7 @@ const {
   resetAdminPassword,
   updateAdminProfile,
 } = await import("../auth.js");
+const { sanitizeImportError } = await import("../import-admin-account.js");
 
 test("production MongoDB configuration is mandatory", () => {
   const result = spawnSync(
@@ -121,4 +123,55 @@ test("admin setup, login, reset, profile, and sessions use MongoDB", async (t) =
     importAdminAccount({ ...imported, email: "other@example.com" }),
     /refusing to overwrite/,
   );
+});
+
+test("admin-only import preserves legacy credentials and refuses overwrites", async (t) => {
+  await closeDb();
+  await connectDb();
+  t.after(async () => closeDb());
+
+  const source = {
+    name: "Legacy Admin",
+    email: "legacy@example.com",
+    salt: "a".repeat(32),
+    passwordHash: "b".repeat(128),
+    logoDataUrl: "",
+    createdAt: "2025-01-01T00:00:00.000Z",
+  };
+  await assert.rejects(
+    importAdminAccountIfAbsent({ ...source, email: " Legacy@example.com " }),
+    /must already be normalized/,
+  );
+  assert.equal(await hasAdminAccount(), false);
+
+  await importAdminAccountIfAbsent(source);
+  const stored = await getCollection().findOne({ _id: "auth:account" });
+  assert.equal(stored._id, "auth:account");
+  assert.equal(stored.kind, "admin-account");
+  assert.equal(stored.email, source.email);
+  assert.equal(stored.salt, source.salt);
+  assert.equal(stored.passwordHash, source.passwordHash);
+  assert.deepEqual(await getCollection().find({}).toArray(), [stored]);
+
+  await assert.rejects(
+    importAdminAccountIfAbsent({ ...source, passwordHash: "c".repeat(128) }),
+    /already exists; refusing to overwrite/,
+  );
+  assert.deepEqual(await getCollection().findOne({ _id: "auth:account" }), stored);
+});
+
+test("admin import errors retain diagnostics while redacting sensitive values", () => {
+  const uri = "mongodb+srv://db-user:db-password@cluster.example/decoration";
+  const salt = "a".repeat(32);
+  const passwordHash = "b".repeat(128);
+  const error = new Error(`Failed for ${uri}; salt=${salt}; passwordHash=${passwordHash}; email admin@example.com`);
+  error.code = "ERR_TEST";
+
+  const diagnostic = sanitizeImportError(error);
+  assert.equal(diagnostic.name, "Error");
+  assert.equal(diagnostic.code, "ERR_TEST");
+  assert.match(diagnostic.message, /MongoDB URI redacted/);
+  assert.doesNotMatch(diagnostic.message, /db-password|cluster\.example|admin@example\.com/);
+  assert.doesNotMatch(diagnostic.message, new RegExp(salt));
+  assert.doesNotMatch(diagnostic.message, new RegExp(passwordHash));
 });

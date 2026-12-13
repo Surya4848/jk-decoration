@@ -8,11 +8,12 @@
     "start": "node --env-file-if-exists=.env server.js",
     "dev": "node --env-file=.env --watch server.js",
     "admin:configure": "node --env-file=.env configure-admin.js",
+    "auth:import": "node --env-file-if-exists=.env import-admin-account.js",
     "migrate:json": "node --env-file-if-exists=.env migrate-json-to-mongo.js",
     "test": "node --test"
   },
   "engines": {
-    "node": ">=20.19.0"
+    "node": "22.x"
   },
   "dependencies": {
     "cloudinary": "^2.11.0",

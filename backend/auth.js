@@ -166,6 +166,34 @@ export async function importAdminAccount(sourceAccount, session) {
   return publicProfile(account);
 }
 
+export async function importAdminAccountIfAbsent(sourceAccount) {
+  const account = validateAdminImportAccount(sourceAccount);
+  if (sourceAccount.email !== account.email) {
+    throw new Error("Source admin email must already be normalized; refusing to alter it.");
+  }
+
+  try {
+    await runDbTransaction(async (session) => {
+      const collection = getCollection();
+      const accountById = await collection.findOne({ _id: ACCOUNT_ID }, { session });
+      const accountByKind = await collection.findOne({ kind: "admin-account" }, { session });
+      if (accountById || accountByKind) {
+        throw new Error("An admin account already exists; refusing to overwrite it.");
+      }
+      await collection.insertOne(
+        { _id: ACCOUNT_ID, kind: "admin-account", ...account },
+        { session },
+      );
+    });
+  } catch (error) {
+    if (error?.code === 11000) {
+      throw new Error("An admin account already exists; refusing to overwrite it.");
+    }
+    throw error;
+  }
+  return publicProfile(account);
+}
+
 export async function authenticateAdmin(emailValue, password) {
   const account = await readAccount();
   const email = String(emailValue || "").trim().toLowerCase();
