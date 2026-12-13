@@ -74,7 +74,7 @@ const publicOrigin = parseSecureOrigin(process.env.PUBLIC_ORIGIN || "", nodeEnv 
 export const config = {
   nodeEnv,
   port: parsePort(process.env.PORT),
-  host: process.env.HOST || "127.0.0.1",
+  host: process.env.HOST || "0.0.0.0",
   trustProxy,
   tlsKeyPath,
   tlsCertPath,
