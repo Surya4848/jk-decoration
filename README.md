@@ -24,6 +24,7 @@ To explicitly configure or replace the admin login, set `ADMIN_NAME`, `ADMIN_EMA
 - API responses use Helmet headers; the Vite dev/preview servers set frontend CSP and related headers. For any other static hosting provider, configure equivalent CSP, `frame-ancestors`, `Referrer-Policy`, `X-Content-Type-Options`, and HSTS headers at that host.
 - Same-origin requests are enforced and CORS is not enabled. API and authentication rate limits use an in-memory store; use a shared rate-limit store before running multiple backend instances. Security events are emitted as structured JSON to stdout without credentials; forward logs to a protected monitoring service and apply a retention policy.
 - MongoDB uses one typed document per site record in `decoration.website_data`; the admin record retains scrypt salt/hash and never stores a plaintext password. Use Atlas backups and restrict database/network access. The legacy JSON files are only migration inputs and are not used as a runtime fallback.
+- Public pages receive Server-Sent Events from `/api/live-updates`; MongoDB Change Streams publish resource invalidations, and browsers refetch only changed settings, categories, or reviews. Atlas must support Change Streams. EventSource reconnects trigger a full public-data reconciliation; no new environment variables are required.
 - Uploads accept JPEG, PNG, WebP, GIF, MP4, or WebM, verify file signatures, cap images at 20 MB and videos at 100 MB. New uploads and deletions use Cloudinary; old local media remains available through `/uploads` while retained. Password reset uses single-use 15-minute tokens; configure SMTP settings in `.env` before enabling email reset in production.
 - The backend uses only one local process by default. It does not configure a database encryption key or external log service; deployments handling sensitive customer data should use encrypted storage/backups and managed monitoring.
 
@@ -40,6 +41,18 @@ npm run migrate:json -- --source-db "D:\backup\db.json" --source-uploads "D:\bac
 For the previous Render disk layout, run the equivalent command in Render Shell with the old files still present: `--source-db /var/data/db.json --source-uploads /var/data/uploads --auth-file /var/data/admin-auth.json`. Omit `--auth-file` if no recoverable admin file exists; the migration never creates an account.
 
 Set `MONGODB_URI` and `CLOUDINARY_URL` privately in the environment before applying. Freeze site writes for the final import. If the target collection already has site data, the tool refuses to overwrite it unless `--replace-state` is explicitly added after verifying a backup. The migration is repeatable with deterministic Cloudinary IDs; it never deletes source JSON or media files. Verify the API and media before resuming writes.
+
+### Restoring only an existing admin account
+
+Use the admin-only importer when site data is already in MongoDB. It validates the original backup, preserves its canonical email and scrypt fields, inserts only the `auth:account` / `admin-account` document (without creating indexes), and refuses to proceed if any admin account already exists. The default is a local-file-only dry run; `--apply` is required to connect to MongoDB and insert the account. Confirm that the backup is the intended original and that `MONGODB_URI` points to the correct Atlas target before applying.
+
+On Windows systems where Node's configured DNS stub is unavailable, pass `--dns-server <IP>` to override DNS for this CLI process only. It accepts an IPv4 or IPv6 address literal; omitting it keeps the system DNS configuration. This option is not used by the production server.
+
+```powershell
+cd backend
+npm run auth:import -- --auth-file "data/admin-auth.json" --dry-run
+npm run auth:import -- --auth-file "data/admin-auth.json" --dns-server 8.8.8.8 --apply
+```
 
 ### 2. Start the Frontend (`http://localhost:4173`)
 

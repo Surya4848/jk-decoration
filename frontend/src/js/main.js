@@ -5,10 +5,11 @@ import "leaflet/dist/leaflet.css";
 import { initContactForm } from "./contact.js";
 import "./offline.js";
 import { initGallery } from "./gallery.js";
+import { startLiveSync } from "./live-sync.js";
 import { getMediaRecord } from "./mediaDb.js";
 import { initReviews } from "./reviews.js";
 import "./drive-gallery.js";
-import { getSettings, hydrateStore } from "./store.js";
+import { getSettings, hydrateStore, refreshPublicResources } from "./store.js";
 import { applyDesignTheme } from "./theme.js";
 import "./theme-toggle.js";
 import { getSafeWebUrl, normalizeWhatsAppUrl } from "./utils.js";
@@ -17,6 +18,7 @@ import { initWidgets } from "./widget.js";
 let locationMap;
 let locationMarker;
 let locationDirectionsLink;
+let deferredLiveSettingsRefresh = false;
 
 function aspectRatioCss(value) {
   const allowed = new Set(["16:9", "4:3", "3:2", "1:1", "9:16"]);
@@ -101,7 +103,20 @@ function applyLocationSettings(settings) {
     `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=16/${latitude}/${longitude}`;
 }
 
-async function applySettings() {
+async function applySettings({ liveUpdate = false } = {}) {
+  if (liveUpdate && !document.body.classList.contains("intro-revealed")) {
+    if (!deferredLiveSettingsRefresh) {
+      deferredLiveSettingsRefresh = true;
+      window.addEventListener("site-intro-revealed", () => {
+        deferredLiveSettingsRefresh = false;
+        applySettings({ liveUpdate: true }).catch((error) => {
+          console.error("Could not apply live site settings.", error);
+        });
+      }, { once: true });
+    }
+    return;
+  }
+
   const s = getSettings();
   applyDesignTheme(s);
   const brand = s.brandName || "Jk.orchid";
@@ -226,6 +241,9 @@ async function applySettings() {
   let heroMediaInfo = null;
   const hero = document.querySelector(".hero");
   if (hero) {
+    hero.querySelectorAll(".hero-media").forEach((media) => media.remove());
+    hero.classList.remove("has-media", "has-video");
+    hero.style.removeProperty("aspect-ratio");
     let mediaUrl = s.heroVideoUrl;
     let mediaType = s.heroVideoType || "video";
     if (!mediaUrl && s.heroVideoId) {
@@ -266,6 +284,10 @@ async function applySettings() {
       if (isVideo) hero.classList.add("has-video");
       hero.insertBefore(media, hero.firstChild);
       heroMediaInfo = { hero, media, isVideo };
+      if (liveUpdate && isVideo && document.body.classList.contains("intro-revealed")) {
+        media.loop = true;
+        media.play().catch(() => {});
+      }
     }
   }
 
@@ -342,6 +364,7 @@ function setupIntroSequence(heroMediaInfo) {
 
     body.classList.remove("intro-pending", "intro-live");
     body.classList.add("intro-revealed");
+    window.dispatchEvent(new window.Event("site-intro-revealed"));
 
     if (heroMediaInfo?.isVideo) {
       const vid = heroMediaInfo.media;
@@ -478,10 +501,16 @@ async function boot() {
   initHeaderScroll();
   initSmoothScroll();
   initWidgets();
-  initGallery();
-  initReviews();
+  const refreshGallery = initGallery();
+  const refreshReviews = initReviews();
   initContactForm();
   setupIntroSequence(heroMediaInfo);
+  startLiveSync(async (resources) => {
+    const refreshed = await refreshPublicResources(resources);
+    if (refreshed.includes("settings")) await applySettings({ liveUpdate: true });
+    if (refreshed.includes("categories")) refreshGallery();
+    if (refreshed.includes("reviews")) refreshReviews();
+  });
 }
 
 boot();

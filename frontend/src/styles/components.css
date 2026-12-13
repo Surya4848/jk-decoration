@@ -1,3 +1,26 @@
+.live-sync-status {
+  position: fixed;
+  z-index: 1500;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: max(12px, env(safe-area-inset-left));
+  width: fit-content;
+  max-width: min(100% - 24px, 420px);
+  margin: 0 auto;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.live-sync-status[hidden] {
+  display: none;
+}
+
 .btn {
   display: inline-block;
   background: linear-gradient(135deg, var(--accent2), var(--accent));

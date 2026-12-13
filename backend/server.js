@@ -33,6 +33,7 @@ import {
   updateDb,
 } from "./db.js";
 import { config } from "./config.js";
+import { createLiveUpdates } from "./live-updates.js";
 import { isMailerConfigured, sendPasswordResetEmail } from "./mailer.js";
 import {
   deleteOrQueueCloudinaryMedia,
@@ -48,6 +49,7 @@ delete process.env.ADMIN_PASSWORD;
 await connectDb(config.mongoUri);
 
 const app = express();
+const liveUpdates = createLiveUpdates(getCollection());
 app.set("trust proxy", config.trustProxy);
 
 app.disable("x-powered-by");
@@ -566,6 +568,8 @@ app.get("/api/state", async (_req, res) => {
   res.json({ settings, categories, reviews });
 });
 
+app.get("/api/live-updates", (req, res) => liveUpdates.handleRequest(req, res));
+
 app.get("/api/admin/state", requireAdmin, async (_req, res) => {
   res.set("Cache-Control", "no-store");
   res.json(await readDb());
@@ -775,6 +779,7 @@ app.delete("/api/settings/owner-photo", requireAdmin, async (_req, res) => {
 
 // Categories
 app.get("/api/categories", async (_req, res) => {
+  res.set("Cache-Control", "no-store");
   res.json((await readDb()).categories);
 });
 
@@ -1095,6 +1100,7 @@ app.delete("/api/categories/:id/items/:itemId", requireAdmin, async (req, res) =
 
 // Reviews
 app.get("/api/reviews", async (_req, res) => {
+  res.set("Cache-Control", "no-store");
   res.json((await readDb()).reviews);
 });
 
@@ -1257,17 +1263,26 @@ if (config.nodeEnv !== "test") {
   const shutdown = () => {
     if (shuttingDown) return;
     shuttingDown = true;
-    listener.close(async (error) => {
-      try {
-        await closeDb();
-        if (error) {
-          console.error("Backend shutdown failed.", error.name);
+    liveUpdates.close().then(() => {
+      listener.close(async (error) => {
+        try {
+          await closeDb();
+          if (error) {
+            console.error("Backend shutdown failed.", error.name);
+            process.exitCode = 1;
+          }
+        } catch (closeError) {
+          console.error("MongoDB shutdown failed.", closeError instanceof Error ? closeError.name : "Error");
           process.exitCode = 1;
         }
-      } catch (closeError) {
+      });
+    }).catch((error) => {
+      console.error("Live update shutdown failed.", error instanceof Error ? error.name : "Error");
+      process.exitCode = 1;
+      listener.close(() => closeDb().catch((closeError) => {
         console.error("MongoDB shutdown failed.", closeError instanceof Error ? closeError.name : "Error");
         process.exitCode = 1;
-      }
+      }));
     });
   };
   process.once("SIGTERM", shutdown);

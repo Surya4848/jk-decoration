@@ -107,7 +107,17 @@ test("API enforces same-origin writes, admin CSRF, route access, and upload sign
   assert.equal(featuredReview.status, 401);
 
   const categoriesResponse = await fetch(`${origin}/api/categories`);
+  assert.match(categoriesResponse.headers.get("cache-control"), /no-store/i);
   const categories = await categoriesResponse.json();
+  const reviewsResponse = await fetch(`${origin}/api/reviews`);
+  assert.match(reviewsResponse.headers.get("cache-control"), /no-store/i);
+
+  const liveUpdatesResponse = await fetch(`${origin}/api/live-updates`);
+  assert.equal(liveUpdatesResponse.status, 200);
+  assert.match(liveUpdatesResponse.headers.get("content-type"), /text\/event-stream/i);
+  assert.match(liveUpdatesResponse.headers.get("cache-control"), /no-store/i);
+  await liveUpdatesResponse.body.cancel();
+
   const reorderUrl = `${origin}/api/categories/reorder`;
   const adminCookies = { Origin: origin, Cookie: cookieHeader, "Content-Type": "application/json" };
   const missingCsrf = await fetch(reorderUrl, {
@@ -144,6 +154,9 @@ test("API enforces same-origin writes, admin CSRF, route access, and upload sign
   });
   assert.equal(ownerSettings.status, 200);
   assert.equal((await ownerSettings.json()).ownerName, "Test Owner");
+  const persistedOwnerSettings = await fetch(`${origin}/api/settings`);
+  assert.match(persistedOwnerSettings.headers.get("cache-control"), /no-store/i);
+  assert.equal((await persistedOwnerSettings.json()).ownerName, "Test Owner");
 
   const ownerPhoto = new FormData();
   ownerPhoto.set(

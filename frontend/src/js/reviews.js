@@ -49,7 +49,11 @@ export function initReviews() {
   }
 
   function showReview(idx, immediate = false) {
-    if (!reviews.length) return;
+    if (!reviews.length) {
+      activeIndex = 0;
+      rcard.replaceChildren();
+      return;
+    }
     activeIndex = (idx + reviews.length) % reviews.length;
     if (immediate) {
       renderActiveReview();
@@ -65,6 +69,13 @@ export function initReviews() {
   function startCarousel() {
     clearInterval(rotationTimer);
     rotationTimer = setInterval(() => showReview(activeIndex + 1), 5000);
+  }
+
+  function refreshReviews() {
+    buildReviews();
+    activeIndex = Math.min(activeIndex, Math.max(reviews.length - 1, 0));
+    showReview(activeIndex, true);
+    startCarousel();
   }
 
   buildReviews();
@@ -186,4 +197,6 @@ export function initReviews() {
     document.getElementById("rvdone").style.display = "block";
     setTimeout(closeModal, 2800);
   });
+
+  return refreshReviews;
 }

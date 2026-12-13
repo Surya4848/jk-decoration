@@ -96,7 +96,8 @@ function shadowTexture() {
  * items: [{ title, category, colors, tile }] where tile is the accessible gallery button (or null).
  * Returns false when WebGL is unavailable so the CSS fallback stays visible.
  */
-export function mountGalleryHelix(stage, items, onOpenFallback) {
+export function mountGalleryHelix(stage, initialItems, onOpenFallback) {
+  let items = [...initialItems];
   if (!items.length) return false;
   // phones and low-memory devices get a lighter renderer
   const lowPower =
@@ -135,31 +136,9 @@ export function mountGalleryHelix(stage, items, onOpenFallback) {
   scene.add(floor);
 
   // one texture per picture; repainted when its photo finishes loading
-  const textures = items.map((item) => makeTexture(item, null));
-  items.forEach((item, i) => {
-    const load = () => {
-      const url = item.tile?.dataset.mediaUrl;
-      if (!url || item.tile.dataset.mediaType === "video" || item.loadedUrl === url) return;
-      item.loadedUrl = url;
-      const img = new window.Image();
-      img.decoding = "async";
-      img.onload = () => {
-        textures[i].dispose();
-        textures[i] = makeTexture(item, img);
-        panels.forEach((p) => {
-          if (p.index === i) {
-            p.mesh.material.map = textures[i];
-            p.mesh.material.needsUpdate = true;
-          }
-        });
-      };
-      img.src = url;
-    };
-    load();
-    if (item.tile) {
-      new window.MutationObserver(load).observe(item.tile, { attributes: true, attributeFilter: ["data-media-url"] });
-    }
-  });
+  let textures = items.map((item) => makeTexture(item, null));
+  const itemObservers = [];
+  let itemGeneration = 0;
 
   const geometry = new CylinderGeometry(RADIUS, RADIUS, PANEL_H, lowPower ? 14 : 28, 1, true, -PANEL_W / RADIUS / 2, PANEL_W / RADIUS);
   geometry.translate(0, 0, -RADIUS);
@@ -174,6 +153,40 @@ export function mountGalleryHelix(stage, items, onOpenFallback) {
     root.add(mesh);
     panels.push({ mesh, index, slot: i });
   }
+
+  function watchItems() {
+    const generation = itemGeneration;
+    itemObservers.forEach((observer) => observer.disconnect());
+    itemObservers.length = 0;
+    items.forEach((item, index) => {
+      const load = () => {
+        const url = item.tile?.dataset.mediaUrl;
+        if (!url || item.tile.dataset.mediaType === "video" || item.loadedUrl === url) return;
+        item.loadedUrl = url;
+        const img = new window.Image();
+        img.decoding = "async";
+        img.onload = () => {
+          if (generation !== itemGeneration) return;
+          textures[index].dispose();
+          textures[index] = makeTexture(item, img);
+          panels.forEach((panel) => {
+            if (panel.index === index) {
+              panel.mesh.material.map = textures[index];
+              panel.mesh.material.needsUpdate = true;
+            }
+          });
+        };
+        img.src = url;
+      };
+      load();
+      if (item.tile) {
+        const observer = new window.MutationObserver(load);
+        observer.observe(item.tile, { attributes: true, attributeFilter: ["data-media-url"] });
+        itemObservers.push(observer);
+      }
+    });
+  }
+  watchItems();
 
   let off = 0;
   let speed = 0;
@@ -240,6 +253,24 @@ export function mountGalleryHelix(stage, items, onOpenFallback) {
       p.mesh.userData.e = e;
     });
     renderer.render(scene, camera);
+  }
+
+  function updateItems(nextItems) {
+    itemGeneration += 1;
+    itemObservers.forEach((observer) => observer.disconnect());
+    itemObservers.length = 0;
+    textures.forEach((texture) => texture.dispose());
+    items = nextItems.length
+      ? [...nextItems]
+      : [{ title: "No event photos yet", category: "", colors: ["#121418", "#262a31"], tile: null }];
+    textures = items.map((item) => makeTexture(item, null));
+    panels.forEach((panel) => {
+      panel.index = panel.slot % items.length;
+      panel.mesh.material.map = textures[panel.index];
+      panel.mesh.material.needsUpdate = true;
+    });
+    watchItems();
+    if (!running) draw(0);
   }
 
   function tick(now) {
@@ -331,5 +362,5 @@ export function mountGalleryHelix(stage, items, onOpenFallback) {
   };
   canvas.addEventListener("pointerup", release);
   canvas.addEventListener("pointercancel", release);
-  return true;
+  return { updateItems };
 }

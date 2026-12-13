@@ -80,7 +80,7 @@ function createActionIcon(name) {
  * Initialize service cards, masonry galleries, album/gallery overlays, and lightbox.
  */
 export function initGallery() {
-  const categories = getCategories();
+  let categories = getCategories();
   const cardsEl = document.getElementById("cards");
   const allCardsEl = document.getElementById("cards-all");
   const moreDecorationsEl = document.getElementById("services-more");
@@ -128,6 +128,11 @@ export function initGallery() {
   let lbTrigger = null;
   let lbTransitionTimer = null;
   let galleryHelixStage = null;
+  let galleryHelixController = null;
+  let currentHelixItems = [];
+  let activeGalleryCategory = "";
+  let cleanupServicesCarousel = () => {};
+  let cardObserver = null;
   let isHelixLightboxOpen = false;
   let albumBackgroundRequest = 0;
   let celebrationTimer = null;
@@ -431,44 +436,47 @@ export function initGallery() {
     });
   }
 
-  const galleryEntries = categories.flatMap((cat) => {
-    const items = (cat.items || []).flatMap((item) => {
-      if (!item.mediaUrl && !item.mediaId) return [];
-      return [{
-        category: cat.title,
-        categoryId: cat.id,
-        createdAt: item.createdAt || "",
-        title: item.name || cat.title,
-        description: item.description || item.subtitle || "",
-        colors: cat.colors,
-        mediaRef: {
-          url: item.mediaUrl,
-          id: item.mediaId,
-          mediaType: item.mediaType,
-          aspectRatio: item.aspectRatio,
-          objectFit: item.objectFit,
-        },
-      }];
-    });
-    const cover = cat.coverMediaUrl || cat.coverMediaId
-      ? [{
+  function buildGalleryEntries() {
+    return categories.flatMap((cat) => {
+      const items = (cat.items || []).flatMap((item) => {
+        if (!item.mediaUrl && !item.mediaId) return [];
+        return [{
           category: cat.title,
           categoryId: cat.id,
-          title: cat.title,
-          description: "",
+          createdAt: item.createdAt || "",
+          title: item.name || cat.title,
+          description: item.description || item.subtitle || "",
           colors: cat.colors,
           mediaRef: {
-            url: cat.coverMediaUrl,
-            id: cat.coverMediaId,
-            mediaType: cat.coverMediaType,
-            aspectRatio: cat.coverAspectRatio,
-            objectFit: cat.coverObjectFit,
+            url: item.mediaUrl,
+            id: item.mediaId,
+            mediaType: item.mediaType,
+            aspectRatio: item.aspectRatio,
+            objectFit: item.objectFit,
           },
-        }]
-      : [];
-    return [...items, ...cover];
-  });
-  const newestGalleryEntries = [...galleryEntries].sort((a, b) => {
+        }];
+      });
+      const cover = cat.coverMediaUrl || cat.coverMediaId
+        ? [{
+            category: cat.title,
+            categoryId: cat.id,
+            title: cat.title,
+            description: "",
+            colors: cat.colors,
+            mediaRef: {
+              url: cat.coverMediaUrl,
+              id: cat.coverMediaId,
+              mediaType: cat.coverMediaType,
+              aspectRatio: cat.coverAspectRatio,
+              objectFit: cat.coverObjectFit,
+            },
+          }]
+        : [];
+      return [...items, ...cover];
+    });
+  }
+  let galleryEntries = buildGalleryEntries();
+  let newestGalleryEntries = [...galleryEntries].sort((a, b) => {
     const dateA = Date.parse(a.createdAt) || 0;
     const dateB = Date.parse(b.createdAt) || 0;
     return dateB - dateA;
@@ -478,6 +486,7 @@ export function initGallery() {
     const availableCategories = Array.from(
       new Map(galleryEntries.map((entry) => [entry.categoryId, entry.category])).entries()
     );
+    activeGalleryCategory = activeCategory;
     galleryFiltersEl.replaceChildren();
     const options = [
       { title: "All Events", categoryId: "" },
@@ -888,6 +897,7 @@ export function initGallery() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "card";
+    btn.dataset.categoryId = cat.id;
     bindTilt(btn, 7);
     const pic = document.createElement("div");
     pic.className = "pic";
@@ -912,17 +922,26 @@ export function initGallery() {
     return btn;
   }
 
-  categories.forEach((cat) => {
-    cardsEl.appendChild(makeCategoryCard(cat));
-    allCardsEl.appendChild(makeCategoryCard(cat));
-  });
-  moreDecorationsEl.hidden = categories.length <= 5;
-
   function setupServicesCarousel() {
+    cleanupServicesCarousel();
     const cards = Array.from(cardsEl.children);
     const previousButton = document.getElementById("services-prev");
     const nextButton = document.getElementById("services-next");
     const dotsEl = document.getElementById("services-dots");
+    const listenerCleanups = [];
+    const visibilityObserver = { current: null };
+    let timer = 0;
+    let transitionTimer = 0;
+    const listen = (target, type, handler, options) => {
+      target.addEventListener(type, handler, options);
+      listenerCleanups.push(() => target.removeEventListener(type, handler, options));
+    };
+    cleanupServicesCarousel = () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(transitionTimer);
+      visibilityObserver.current?.disconnect();
+      listenerCleanups.forEach((cleanup) => cleanup());
+    };
     dotsEl.replaceChildren();
     if (!cards.length) {
       previousButton.hidden = true;
@@ -930,9 +949,10 @@ export function initGallery() {
       dotsEl.hidden = true;
       return;
     }
+    previousButton.hidden = false;
+    nextButton.hidden = false;
 
     let activeIndex = 0;
-    let timer = 0;
     let paused = false;
     let transitioning = false;
     let isVisible = false;
@@ -954,7 +974,7 @@ export function initGallery() {
       dot.type = "button";
       dot.setAttribute("aria-label", `Show ${title}`);
       dot.setAttribute("aria-pressed", String(index === activeIndex));
-      dot.addEventListener("click", () => {
+      listen(dot, "click", () => {
         showCard(index, index > activeIndex ? 1 : -1);
       });
       dotsEl.appendChild(dot);
@@ -1006,7 +1026,8 @@ export function initGallery() {
       activeIndex = nextIndex;
       syncDots();
 
-      window.setTimeout(() => {
+      transitionTimer = window.setTimeout(() => {
+        transitionTimer = 0;
         current.hidden = true;
         current.classList.remove("services-card-leaving", "services-card-leaving-reverse");
         next.classList.remove("services-card-entering", "services-card-entering-reverse");
@@ -1019,8 +1040,8 @@ export function initGallery() {
       showCard((activeIndex + direction + cards.length) % cards.length, direction);
     }
 
-    previousButton.addEventListener("click", () => advance(-1));
-    nextButton.addEventListener("click", () => advance(1));
+    listen(previousButton, "click", () => advance(-1));
+    listen(nextButton, "click", () => advance(1));
 
     function pause() {
       paused = true;
@@ -1032,18 +1053,18 @@ export function initGallery() {
       scheduleNext();
     }
 
-    rotator.addEventListener("mouseenter", pause);
-    rotator.addEventListener("mouseleave", resume);
-    rotator.addEventListener("focusin", pause);
-    rotator.addEventListener("focusout", (event) => {
+    listen(rotator, "mouseenter", pause);
+    listen(rotator, "mouseleave", resume);
+    listen(rotator, "focusin", pause);
+    listen(rotator, "focusout", (event) => {
       if (!rotator.contains(event.relatedTarget)) resume();
     });
-    document.addEventListener("visibilitychange", scheduleNext);
-    window.addEventListener("hashchange", () => {
+    listen(document, "visibilitychange", scheduleNext);
+    listen(window, "hashchange", () => {
       window.clearTimeout(timer);
       window.requestAnimationFrame(scheduleNext);
     });
-    const visibilityObserver = new IntersectionObserver((entries) => {
+    visibilityObserver.current = new IntersectionObserver((entries) => {
       isVisible = entries.some((entry) => entry.isIntersecting);
       if (!isVisible) {
         window.clearTimeout(timer);
@@ -1058,7 +1079,8 @@ export function initGallery() {
         transitioning = true;
         const firstCard = cards[activeIndex];
         firstCard.classList.add("services-card-entering");
-        window.setTimeout(() => {
+        transitionTimer = window.setTimeout(() => {
+          transitionTimer = 0;
           firstCard.classList.remove("services-card-entering");
           transitioning = false;
           scheduleNext();
@@ -1067,43 +1089,55 @@ export function initGallery() {
       }
       scheduleNext();
     }, { threshold: 0.1 });
-    visibilityObserver.observe(rotator);
+    visibilityObserver.current.observe(rotator);
     scheduleNext();
   }
 
-  setupServicesCarousel();
-
-  const galleryPreviewEntries = galleryEntries.length
-    ? galleryEntries
-    : categories.map((cat) => ({
-        category: cat.title,
-        categoryId: cat.id,
-        title: cat.title,
-        description: "",
-        colors: cat.colors,
-        mediaRef: {
-          url: cat.coverMediaUrl,
-          id: cat.coverMediaId,
-          mediaType: cat.coverMediaType,
-          aspectRatio: cat.coverAspectRatio,
-          objectFit: cat.coverObjectFit,
-        },
-      }));
-  fillGallery(galEl, galleryPreviewEntries);
-  galEl.querySelectorAll(".gallery-preview-tile").forEach((tile, index, tiles) => {
-    const midpoint = (tiles.length - 1) / 2;
-    tile.style.setProperty("--helix-angle", `${(index / tiles.length) * 360}deg`);
-    tile.style.setProperty("--helix-y", `${(midpoint - index) * 20}px`);
-    tile.style.setProperty("--helix-index", index);
-    tile.style.setProperty("--helix-count", tiles.length);
-  });
-  renderGalleryFilters();
-  renderEventGallery();
   const helixStage = galEl.closest(".gallery-helix-stage");
-  if (helixStage) {
-    galleryHelixStage = helixStage;
+  galleryHelixStage = helixStage;
+
+  function renderCategoryCards() {
+    cardsEl.replaceChildren();
+    allCardsEl.replaceChildren();
+    categories.forEach((cat) => {
+      cardsEl.appendChild(makeCategoryCard(cat));
+      allCardsEl.appendChild(makeCategoryCard(cat));
+    });
+    moreDecorationsEl.hidden = categories.length <= 5;
+    setupServicesCarousel();
+  }
+
+  function renderGalleryPreview() {
+    const previewEntries = galleryEntries.length
+      ? galleryEntries
+      : categories.map((cat) => ({
+          category: cat.title,
+          categoryId: cat.id,
+          title: cat.title,
+          description: "",
+          colors: cat.colors,
+          mediaRef: {
+            url: cat.coverMediaUrl,
+            id: cat.coverMediaId,
+            mediaType: cat.coverMediaType,
+            aspectRatio: cat.coverAspectRatio,
+            objectFit: cat.coverObjectFit,
+          },
+        }));
+    galEl.replaceChildren();
+    fillGallery(galEl, previewEntries);
+    galEl.querySelectorAll(".gallery-preview-tile").forEach((tile, index, tiles) => {
+      const midpoint = (tiles.length - 1) / 2;
+      tile.style.setProperty("--helix-angle", `${(index / tiles.length) * 360}deg`);
+      tile.style.setProperty("--helix-y", `${(midpoint - index) * 20}px`);
+      tile.style.setProperty("--helix-index", index);
+      tile.style.setProperty("--helix-count", tiles.length);
+    });
+  }
+
+  function buildHelixItems() {
     const galleryTiles = Array.from(gal2El.querySelectorAll('[data-gallery-item="true"]'));
-    const helixItems = galleryTiles.length
+    return galleryTiles.length
       ? galleryTiles.map((tile) => ({
           title: tile.dataset.title,
           category: tile.dataset.category,
@@ -1116,9 +1150,64 @@ export function initGallery() {
           colors: cat.colors,
           tile: null,
         }));
+  }
+
+  function observeCategoryCards() {
+    if (!cardObserver) {
+      cardObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add("show");
+              cardObserver.unobserve(entry.target);
+            }
+          });
+        },
+        { threshold: 0.1 }
+      );
+    }
+    cardObserver.disconnect();
+    document.querySelectorAll(".card").forEach((card) => cardObserver.observe(card));
+  }
+
+  function refreshGallery() {
+    const albumWasOpen = albumEl.classList.contains("open");
+    const activeAlbumId = activeAlbumCategory?.id;
+    categories = getCategories();
+    galleryEntries = buildGalleryEntries();
+    newestGalleryEntries = [...galleryEntries].sort((a, b) => {
+      const dateA = Date.parse(a.createdAt) || 0;
+      const dateB = Date.parse(b.createdAt) || 0;
+      return dateB - dateA;
+    });
+    galleryMoreEl.hidden = !String(getSettings().driveFolderUrl || "").trim();
+    renderCategoryCards();
+    renderGalleryPreview();
+    const availableCategoryIds = new Set(galleryEntries.map((entry) => entry.categoryId));
+    if (!availableCategoryIds.has(activeGalleryCategory)) activeGalleryCategory = "";
+    renderGalleryFilters(activeGalleryCategory);
+    renderEventGallery(activeGalleryCategory);
+    currentHelixItems = buildHelixItems();
+    galleryHelixController?.updateItems(currentHelixItems);
+
+    if (albumWasOpen && activeAlbumId) {
+      const updatedCategory = categories.find((category) => category.id === activeAlbumId);
+      if (updatedCategory) openAlbum(updatedCategory);
+      else closeAlbum();
+    }
+    observeCategoryCards();
+  }
+
+  renderCategoryCards();
+  renderGalleryPreview();
+  renderGalleryFilters();
+  renderEventGallery();
+  currentHelixItems = buildHelixItems();
+
+  if (helixStage) {
     import("./helix3d.js")
       .then(({ mountGalleryHelix }) => {
-        const mounted = mountGalleryHelix(helixStage, helixItems, (item, index) => {
+        const mounted = mountGalleryHelix(helixStage, currentHelixItems, (item, index) => {
           isHelixLightboxOpen = true;
           helixStage.appendChild(lb);
           lb.classList.add("gallery-helix-lightbox");
@@ -1135,6 +1224,8 @@ export function initGallery() {
         if (!mounted) {
           helixStage.classList.add("is-fallback");
           galEl.classList.add("is-fallback");
+        } else {
+          galleryHelixController = mounted;
         }
       })
       .catch(() => {
@@ -1143,18 +1234,7 @@ export function initGallery() {
       });
   }
 
-  const cardObserver = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("show");
-          cardObserver.unobserve(entry.target);
-        }
-      });
-    },
-    { threshold: 0.1 }
-  );
-  document.querySelectorAll(".card").forEach((c) => cardObserver.observe(c));
+  observeCategoryCards();
 
   document.getElementById("home").addEventListener("click", goHome);
   document.getElementById("home2").addEventListener("click", goHome);
@@ -1298,4 +1378,6 @@ export function initGallery() {
   lb.addEventListener("wheel", (e) => {
     if (isHelixLightboxOpen && Math.abs(e.deltaY) > 10) closeLightbox();
   }, { passive: true });
+
+  return refreshGallery;
 }

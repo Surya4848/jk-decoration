@@ -67,6 +67,12 @@ export const DEFAULT_SETTINGS = {
 };
 
 let backendOnline = false;
+const publicRequestVersions = {
+  settings: 0,
+  categories: 0,
+  reviews: 0,
+};
+const sameJsonValue = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 const state = {
   settings: { ...DEFAULT_SETTINGS },
   categories: [],
@@ -188,6 +194,47 @@ export async function hydrateStore() {
     loadLocalState();
     return false;
   }
+}
+
+export async function refreshPublicResources(resources) {
+  const endpoints = {
+    settings: "/api/settings",
+    categories: "/api/categories",
+    reviews: "/api/reviews",
+  };
+  const requested = [...new Set(resources)].filter((resource) => Object.hasOwn(endpoints, resource));
+  const results = await Promise.all(requested.map(async (resource) => {
+    const requestVersion = ++publicRequestVersions[resource];
+    const response = await fetch(endpoints[resource], { cache: "no-store" });
+    if (!response.ok) throw new Error(`Could not refresh public ${resource} (${response.status}).`);
+    if (requestVersion !== publicRequestVersions[resource]) return null;
+    const data = await response.json();
+    if (requestVersion !== publicRequestVersions[resource]) return null;
+    backendOnline = true;
+
+    if (resource === "settings") {
+      if (!data || typeof data !== "object" || Array.isArray(data)) {
+        throw new Error("Public settings response was invalid.");
+      }
+      const next = { ...DEFAULT_SETTINGS, ...data };
+      const changed = !sameJsonValue(state.settings, next);
+      state.settings = next;
+      if (!changed) return null;
+    } else if (resource === "categories") {
+      if (!Array.isArray(data)) throw new Error("Public categories response was invalid.");
+      const next = data.map((category, index) => normalizeCategory(category, index));
+      const changed = !sameJsonValue(state.categories, next);
+      state.categories = next;
+      if (!changed) return null;
+    } else {
+      if (!Array.isArray(data)) throw new Error("Public reviews response was invalid.");
+      const changed = !sameJsonValue(state.reviews, data);
+      state.reviews = data;
+      if (!changed) return null;
+    }
+    return resource;
+  }));
+  return results.filter(Boolean);
 }
 
 export async function hydrateAdminStore() {
