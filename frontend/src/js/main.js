@@ -7,8 +7,10 @@ import "./offline.js";
 import { initGallery } from "./gallery.js";
 import { getMediaRecord } from "./mediaDb.js";
 import { initReviews } from "./reviews.js";
+import "./drive-gallery.js";
 import { getSettings, hydrateStore } from "./store.js";
-import { applyDesignTheme, initColorMode } from "./theme.js";
+import { applyDesignTheme } from "./theme.js";
+import "./theme-toggle.js";
 import { getSafeWebUrl, normalizeWhatsAppUrl } from "./utils.js";
 import { initWidgets } from "./widget.js";
 
@@ -122,7 +124,7 @@ async function applySettings() {
     }
   }
 
-  document.querySelectorAll("#gpage header .logo, #dpage header .logo, #album header .logo").forEach((el) => {
+  document.querySelectorAll("#gpage header .logo, #drivepage header .logo, #dpage header .logo, #album header .logo").forEach((el) => {
     el.textContent = brand;
   });
 
@@ -443,7 +445,7 @@ function initHeaderScroll() {
     window.addEventListener("scroll", sync, { passive: true });
   }
 
-  for (const id of ["gpage", "dpage", "album"]) {
+  for (const id of ["gpage", "drivepage", "dpage", "album"]) {
     const page = document.getElementById(id);
     const stickyHeader = page?.querySelector(".stk");
     if (!page || !stickyHeader) continue;
@@ -463,14 +465,13 @@ function initSmoothScroll() {
     prevent: (node) => {
       if (node.closest("#acts")) return true;
       if (!document.body.classList.contains("intro-revealed")) return true;
-      if (node.closest("#lb.open, #rv.open, #album.open, #gpage.open, #dpage.open")) return true;
+      if (node.closest("#lb.open, #rv.open, #album.open, #gpage.open, #drivepage.open, #dpage.open")) return true;
       return false;
     },
   });
 }
 
 async function boot() {
-  initColorMode();
   document.body.classList.add("intro-pending");
   await hydrateStore();
   const heroMediaInfo = await applySettings();

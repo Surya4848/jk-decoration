@@ -19,6 +19,7 @@ export const DEFAULT_SETTINGS = {
   phone1: "+91 90000 00000",
   facebook: "",
   instagram: "https://instagram.com/",
+  driveFolderUrl: "",
   gmail: "",
   siteFontFamily: "",
   sitePrimaryColor: "",
@@ -153,7 +154,7 @@ function csrfHeaders() {
   return { "X-CSRF-Token": csrfCookie.slice("smd_csrf=".length) };
 }
 
-async function apiJson(url, options = {}) {
+export async function apiJson(url, options = {}) {
   const { headers: customHeaders = {}, ...requestOptions } = options;
   const res = await fetch(url, {
     ...requestOptions,

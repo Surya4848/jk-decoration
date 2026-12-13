@@ -112,8 +112,6 @@ export function loadGoogleFont(familyValue) {
 export function applyDesignTheme(settings) {
   const root = document.documentElement;
   const font = normalizeFontFamily(settings.siteFontFamily);
-  const primaryColor = normalizeThemeColor(settings.sitePrimaryColor);
-  const accentColor = normalizeThemeColor(settings.siteAccentColor);
 
   if (font) {
     root.style.setProperty("--font-body", font);
@@ -124,21 +122,4 @@ export function applyDesignTheme(settings) {
     root.style.removeProperty("--font-heading");
   }
 
-  if (primaryColor) {
-    root.style.setProperty("--accent", primaryColor);
-    root.style.setProperty("--link", primaryColor);
-  } else {
-    root.style.removeProperty("--accent");
-    root.style.removeProperty("--link");
-  }
-
-  if (accentColor) {
-    root.style.setProperty("--accent2", accentColor);
-    root.style.setProperty("--gold", accentColor);
-    root.style.setProperty("--gold2", accentColor);
-  } else {
-    root.style.removeProperty("--accent2");
-    root.style.removeProperty("--gold");
-    root.style.removeProperty("--gold2");
-  }
 }

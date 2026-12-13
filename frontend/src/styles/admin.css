@@ -23,7 +23,7 @@
   place-items: center;
   padding: 24px;
   background:
-    radial-gradient(ellipse at top, rgba(209, 164, 80, 0.16), transparent 55%),
+    radial-gradient(ellipse at top, color-mix(in srgb, var(--gold) 16%, transparent), transparent 55%),
     var(--bg);
 }
 
@@ -216,7 +216,7 @@
   position: fixed;
   inset: 0;
   z-index: 28;
-  background: rgba(20, 8, 10, 0.5);
+  background: color-mix(in srgb, var(--card) 50%, transparent);
 }
 
 .adm-backdrop.open {
@@ -356,7 +356,7 @@
 
 .adm-search-result:hover,
 .adm-search-result:focus-visible {
-  background: rgba(209, 164, 80, 0.12);
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
 }
 
 .adm-search-result:focus-visible {
@@ -375,7 +375,7 @@
   opacity: 0.85;
   padding: 2px 7px;
   border-radius: var(--adm-radius-pill);
-  background: rgba(200, 155, 43, 0.18);
+  background: color-mix(in srgb, var(--gold) 18%, transparent);
 }
 
 .adm-tab.active .adm-cat-pill {
@@ -656,7 +656,7 @@
   display: block;
   border: 2px solid var(--gold);
   border-radius: 0;
-  background: rgba(200, 155, 43, 0.1);
+  background: color-mix(in srgb, var(--gold) 10%, transparent);
 }
 
 .adm-ratio-label {
@@ -696,7 +696,7 @@
   padding: 7px 12px;
   border: 1px solid rgba(255, 255, 255, 0.75);
   border-radius: var(--adm-radius-control);
-  background: rgba(25, 16, 16, 0.82);
+  background: color-mix(in srgb, var(--card) 82%, transparent);
   color: #fff;
   font: 500 var(--adm-text-xs) var(--font-body);
   cursor: pointer;
@@ -714,7 +714,7 @@
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.8);
   border-radius: var(--adm-radius-round);
-  background: rgba(46, 26, 5, 0.92);
+  background: color-mix(in srgb, var(--card) 92%, transparent);
   color: #fff;
   font: 500 var(--adm-text-xl)/1 var(--font-body);
   cursor: pointer;
@@ -723,8 +723,8 @@
 .adm-theme-preview {
   --theme-preview-font-body: Poppins, system-ui, sans-serif;
   --theme-preview-font-heading: "Playfair Display", Georgia, serif;
-  --theme-preview-primary: #5c3311;
-  --theme-preview-accent: #d1a450;
+  --theme-preview-primary: var(--line);
+  --theme-preview-accent: var(--gold);
   display: grid;
   gap: 8px;
   padding: 16px;
@@ -1079,15 +1079,15 @@
 }
 
 .adm-pill.new {
-  background: rgba(209, 164, 80, 0.16);
+  background: color-mix(in srgb, var(--gold) 16%, transparent);
   color: var(--gold2);
-  border-color: rgba(209, 164, 80, 0.35);
+  border-color: color-mix(in srgb, var(--gold) 35%, transparent);
 }
 
 .adm-pill.contacted {
-  background: rgba(166, 107, 46, 0.22);
+  background: color-mix(in srgb, var(--gold) 22%, transparent);
   color: var(--gold);
-  border-color: rgba(209, 164, 80, 0.38);
+  border-color: color-mix(in srgb, var(--gold) 38%, transparent);
 }
 
 .adm-pill.booked {

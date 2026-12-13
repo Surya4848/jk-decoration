@@ -1,0 +1,38 @@
+/* Jk.orchid Decor theme: dark = Obsidian & Platinum (default), light = Ivory & Champagne Gold */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #08090b;
+  --card: #121418;
+  --ink: #f4f5f7;
+  --muted: #a9afb9;
+  --gold: #c9ced6;
+  --gold2: #eceff3;
+  --accent: #7b8494;
+  --line: #262a31;
+  --accent2: #c9ced6;
+  --link: #eceff3;
+  --btn-text: #111111;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #fffdf7;
+  --card: #ffffff;
+  --ink: #231d0f;
+  --muted: #766b52;
+  --gold: #a8841f;
+  --gold2: #cfa94a;
+  --accent: #7d5f10;
+  --line: #eadfbd;
+  --accent2: #a8841f;
+  --link: #7d5f10;
+  --btn-text: #111111;
+}
+
+body { background: var(--bg); color: var(--ink); transition: background-color 0.25s ease, color 0.25s ease; }
+.btn, .hero .btn {
+  background: linear-gradient(135deg, var(--gold2), var(--gold));
+  color: var(--btn-text);
+}
+a { color: var(--link); }

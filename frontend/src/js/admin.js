@@ -1502,6 +1502,15 @@ function getOptionalWebUrl(inputId, label) {
   return null;
 }
 
+function isValidDriveFolderUrl(value) {
+  const url = String(value || "").trim();
+  return !url || (
+    url.length <= 300
+    && url.startsWith("https://drive.google.com/")
+    && (/\/folders\/[a-zA-Z0-9_-]+/.test(url) || /[?&]id=[a-zA-Z0-9_-]+/.test(url))
+  );
+}
+
 function populateSettingsForm() {
   const s = getSettings();
   document.getElementById("set-site-font").value = s.siteFontFamily || "";
@@ -1513,6 +1522,12 @@ function populateSettingsForm() {
     parseWhatsAppUrl(s.whatsappUrl)?.url || `https://wa.me/${String(s.whatsapp).replace(/\D/g, "")}`;
   document.getElementById("set-facebook").value = s.facebook || "";
   document.getElementById("set-ig").value = s.instagram;
+  document.getElementById("set-drive").value = s.driveFolderUrl || "";
+  const driveFolderError = document.getElementById("set-drive-error");
+  const driveFolderValid = isValidDriveFolderUrl(s.driveFolderUrl);
+  driveFolderError.hidden = driveFolderValid;
+  driveFolderError.textContent = driveFolderValid ? "" : "Enter a valid Google Drive folder link.";
+  document.getElementById("set-drive").setAttribute("aria-invalid", String(!driveFolderValid));
   document.getElementById("set-gmail").value = s.gmail || "";
   document.getElementById("set-p1").value = s.phone1;
   document.getElementById("set-contact-badge").value = s.contactBadge || "Almost done!";
@@ -2153,6 +2168,16 @@ function bindEvents() {
   });
 
   const settingsForm = document.getElementById("set-form");
+  const driveFolderInput = document.getElementById("set-drive");
+  const driveFolderError = document.getElementById("set-drive-error");
+  const validateDriveFolder = () => {
+    const valid = isValidDriveFolderUrl(driveFolderInput.value);
+    driveFolderError.hidden = valid;
+    driveFolderError.textContent = valid ? "" : "Enter a valid Google Drive folder link.";
+    driveFolderInput.setAttribute("aria-invalid", String(!valid));
+    return valid;
+  };
+  driveFolderInput.addEventListener("input", validateDriveFolder);
   settingsForm.addEventListener("invalid", (e) => {
     const section = e.target.closest(".adm-settings-section");
     if (section) switchSettingsSection(section.dataset.settingsPanel);
@@ -2170,6 +2195,10 @@ function bindEvents() {
   };
   settingsForm.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (!validateDriveFolder()) {
+      driveFolderInput.focus();
+      return;
+    }
     const designTheme = getDesignThemeFormValues();
     if (!designTheme) return;
     const whatsappContact = parseWhatsAppUrl(document.getElementById("set-wa").value.trim());
@@ -2203,6 +2232,7 @@ function bindEvents() {
         whatsappUrl: whatsappContact.url,
         facebook: facebookUrl,
         instagram: document.getElementById("set-ig").value.trim(),
+        driveFolderUrl: driveFolderInput.value.trim(),
         gmail: document.getElementById("set-gmail").value.trim(),
         phone1: document.getElementById("set-p1").value.trim(),
         heroTitle: document.getElementById("set-ht").value.trim(),

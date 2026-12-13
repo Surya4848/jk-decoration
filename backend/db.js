@@ -51,6 +51,7 @@ export const DEFAULT_SETTINGS = {
   phone1: "+91 90000 00000",
   facebook: "",
   instagram: "https://instagram.com/",
+  driveFolderUrl: "",
   gmail: "",
   siteFontFamily: "",
   sitePrimaryColor: "",

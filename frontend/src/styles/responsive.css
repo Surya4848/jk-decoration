@@ -240,7 +240,7 @@
   padding: 0;
   justify-items: stretch;
   gap: 0;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
   border-radius: 18px;
   background: var(--card);
   transform-origin: bottom right;
@@ -280,7 +280,7 @@ body.chat-open {
 }
 
 .acts-status {
-  color: rgba(255, 255, 255, 0.78);
+  color: color-mix(in srgb, var(--ink) 78%, transparent);
   font-size: 0.85rem;
   line-height: 1.4;
 }
@@ -294,8 +294,8 @@ body.chat-open {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.15);
-  color: #fff;
+  background: color-mix(in srgb, var(--ink) 15%, transparent);
+  color: var(--ink);
   font-size: 1.6rem;
   cursor: pointer;
 }
@@ -553,7 +553,7 @@ body.chat-open {
   #menu.open {
     max-height: none;
     padding: 4px 16px;
-    border-color: rgba(209, 164, 80, 0.28);
+    border-color: color-mix(in srgb, var(--gold) 28%, transparent);
     opacity: 1;
     pointer-events: auto;
     visibility: visible;
@@ -709,7 +709,7 @@ body.chat-open {
 
   .card.show:hover {
     transform: translateY(-4px);
-    box-shadow: 0 12px 28px rgba(46, 26, 5, 0.22);
+    box-shadow: 0 12px 28px color-mix(in srgb, var(--card) 22%, transparent);
   }
 
   .mason div:hover {
@@ -758,12 +758,14 @@ body.chat-open {
 }
 
 @media (max-width: 767px) {
-  #gpage #gal2 {
+  #gpage #gal2,
+  #drivepage #drive-grid {
     columns: 2;
     column-gap: 10px;
   }
 
-  #gpage #gal2 .gallery-tile {
+  #gpage #gal2 .gallery-tile,
+  #drivepage #drive-grid .gallery-tile {
     margin-bottom: 10px;
     border-radius: 12px;
   }
@@ -827,11 +829,13 @@ body.chat-open {
 }
 
 @media (min-width: 768px) and (max-width: 1023px) {
-  #gpage #gal2 {
+  #gpage #gal2,
+  #drivepage #drive-grid {
     columns: 3;
   }
 
-  #gpage #gal2 .gallery-tile {
+  #gpage #gal2 .gallery-tile,
+  #drivepage #drive-grid .gallery-tile {
     transform: none;
   }
 
@@ -878,6 +882,7 @@ body.chat-open {
   #services .card,
   #dpage .card,
   #gpage #gal2 .gallery-tile,
+  #drivepage #drive-grid .gallery-tile,
   .album-product-card {
     transform: none;
   }
@@ -927,8 +932,8 @@ body.chat-open {
   min-height: 58px;
   padding: 10px 8px;
   border-radius: 0 0 19px 19px;
-  background: linear-gradient(180deg, #f2d7a4, #d1a450);
-  color: #2e1a05;
+  background: linear-gradient(180deg, var(--gold2), var(--gold));
+  color: var(--btn-text);
   font-size: clamp(0.82rem, 2.7vw, 1rem);
   line-height: 1.25;
   text-align: center;
@@ -1017,7 +1022,7 @@ body.chat-open {
   border: 0;
   border-radius: 50%;
   background: var(--gold);
-  color: #2e1a05;
+  color: var(--btn-text);
   font: inherit;
   font-size: 2rem;
   line-height: 1;
@@ -1241,8 +1246,8 @@ body.chat-open {
     justify-content: center;
     padding: 4px 5px;
     border-radius: 0 0 14px 14px;
-    background: linear-gradient(180deg, #f2d7a4, #d1a450);
-    color: #2e1a05;
+    background: linear-gradient(180deg, var(--gold2), var(--gold));
+    color: var(--btn-text);
     font-size: 0.68rem;
     line-height: 1.15;
     text-align: center;
@@ -1327,12 +1332,12 @@ body.chat-open {
   position: relative;
   width: min(100%, 560px);
   padding: clamp(24px, 5vw, 44px);
-  border: 1px solid rgba(243, 223, 184, 0.16);
+  border: 1px solid color-mix(in srgb, var(--gold) 16%, transparent);
   border-radius: 24px;
   background:
-    radial-gradient(ellipse at 50% 0%, rgba(112, 47, 68, 0.2), transparent 52%),
-    linear-gradient(145deg, #1a1218, #0d0a0d);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.42), inset 0 1px rgba(255, 255, 255, 0.04);
+    radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 52%),
+    linear-gradient(145deg, var(--card), var(--bg));
+  box-shadow: 0 24px 70px color-mix(in srgb, var(--ink) 12%, transparent), inset 0 1px color-mix(in srgb, var(--ink) 4%, transparent);
   text-align: center;
 }
 
@@ -1341,9 +1346,9 @@ body.chat-open {
   top: -12px;
   right: 16px;
   padding: 5px 10px;
-  border: 1px solid rgba(243, 223, 184, 0.2);
+  border: 1px solid color-mix(in srgb, var(--gold) 20%, transparent);
   border-radius: 8px;
-  background: #100b10;
+  background: var(--bg);
   color: var(--gold2);
   font-size: 0.7rem;
   font-weight: 700;
@@ -1378,7 +1383,7 @@ body.chat-open {
   margin: 0 auto 22px;
   overflow: hidden;
   border-radius: 99px;
-  background: rgba(243, 223, 184, 0.12);
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
 }
 
 #contact .contact-progress span {
@@ -1438,7 +1443,7 @@ body.chat-open {
 #contact .contact-back {
   min-height: 44px;
   padding: 10px 16px;
-  border: 1px solid rgba(243, 223, 184, 0.16);
+  border: 1px solid color-mix(in srgb, var(--gold) 16%, transparent);
   border-radius: 12px;
   font: 600 0.9rem var(--font-body);
   cursor: pointer;
@@ -1461,7 +1466,7 @@ body.chat-open {
 #contact .contact-option.on {
   border-color: var(--gold);
   background: var(--gold);
-  color: #1a1008;
+  color: var(--btn-text);
 }
 
 #contact .contact-options.picked .contact-option:not(.on) {
@@ -1472,7 +1477,7 @@ body.chat-open {
   width: 100%;
   min-height: 48px;
   padding: 11px 14px;
-  border: 1px solid rgba(243, 223, 184, 0.24);
+  border: 1px solid color-mix(in srgb, var(--gold) 24%, transparent);
   border-radius: 12px;
   background: rgba(0, 0, 0, 0.3);
   color: var(--ink);
@@ -1496,7 +1501,7 @@ body.chat-open {
   margin: 14px auto 0;
   border-color: var(--gold);
   background: var(--gold);
-  color: #1a1008;
+  color: var(--btn-text);
 }
 
 #contact .contact-shake {
@@ -1522,7 +1527,7 @@ body.chat-open {
 }
 
 #contact .contact-summary-row + .contact-summary-row {
-  border-top: 1px solid rgba(243, 223, 184, 0.12);
+  border-top: 1px solid color-mix(in srgb, var(--gold) 12%, transparent);
 }
 
 #contact .contact-summary-row b {
@@ -1644,11 +1649,11 @@ body.chat-open {
   width: 44px;
   height: 44px;
   place-items: center;
-  border: 1px solid rgba(243, 223, 184, 0.3);
+  border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent);
   border-radius: 12px;
-  background: rgba(15, 11, 9, 0.92);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
   color: var(--ink);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--ink) 12%, transparent);
   cursor: pointer;
   text-decoration: none;
   transition: background-color 160ms ease, transform 160ms ease;
@@ -1665,7 +1670,7 @@ body.chat-open {
 }
 
 .location-map-action:hover {
-  background: #684728;
+  background: var(--accent);
   transform: translateY(-1px);
 }
 

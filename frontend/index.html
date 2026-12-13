@@ -1,9 +1,16 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Jk.orchid Decor – Wedding Decorations</title>
+  <script>
+  try {
+    document.documentElement.dataset.theme =
+      localStorage.getItem("theme") ||
+      (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+  } catch (e) {}
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Poppins:wght@400;500&display=swap" onload="this.onload=null;this.rel='stylesheet'">
@@ -13,6 +20,7 @@
   <link rel="stylesheet" href="./src/styles/components.css">
   <link rel="stylesheet" href="./src/styles/responsive.css">
   <link rel="stylesheet" href="./src/styles/perf.css">
+  <link rel="stylesheet" href="./src/styles/theme-custom.css">
 </head>
 <body>
   <div id="splash"><div class="logo gold">Jk.orchid</div></div>
@@ -24,7 +32,7 @@
         <circle cx="50" cy="20" r="4" fill="currentColor"/>
       </symbol>
       <symbol id="chand" viewBox="0 0 200 160">
-        <g fill="none" stroke="#fff" stroke-width="2">
+        <g fill="none" stroke="currentColor" stroke-width="2" style="color: var(--ink)">
           <path d="M100 0v40M40 60h120M60 60l40 60 40-60M100 120v30"/>
           <circle cx="40" cy="70" r="6"/>
           <circle cx="160" cy="70" r="6"/>
@@ -50,14 +58,7 @@
       <button id="burger" type="button" aria-label="Menu" aria-expanded="false">&#9776;</button>
     </nav>
   </header>
-  <button
-    class="theme-toggle"
-    id="theme-toggle"
-    type="button"
-    aria-label="Switch to dark mode"
-    aria-pressed="false"
-    title="Switch to dark mode"
-  >&#9790;</button>
+  <button id="theme-toggle" class="icon-btn theme-toggle" type="button" aria-label="Switch between dark and light mode"></button>
 
   <main id="top">
     <div class="hero-services">
@@ -322,10 +323,36 @@
     <div class="bar"></div>
     <div class="gallery-categories" id="gallery-categories" role="group" aria-label="Filter gallery by category"></div>
     <div class="mason" id="gal2"></div>
+    <div class="gallery-more" id="gallery-more" hidden>
+      <a class="btn" id="drive-view-more" href="#drive">View more</a>
+    </div>
     <footer aria-label="Gallery footer">
       <div class="logo gold footer-logo">Jk.orchid Decor</div>
       <p>© 2026 Jk.orchid Decor. All rights reserved.</p>
       <nav class="footer-policy-links" aria-label="Gallery legal policies">
+        <a href="./terms.html">Terms &amp; Conditions</a>
+        <a href="./privacy.html">Privacy Policy</a>
+      </nav>
+    </footer>
+  </div>
+
+  <div id="drivepage">
+    <div class="stk" id="drive">
+      <header aria-label="More photos header">
+        <button class="btn" id="home3" type="button" style="padding:8px 18px">HOME</button>
+        <a class="logo gold" href="#top">Jk.orchid</a>
+      </header>
+      <div class="backrow"><button class="back" type="button" aria-label="Back">&#8592; Back</button></div>
+    </div>
+    <h2 style="margin-top:16px">More Photos</h2>
+    <div class="bar"></div>
+    <div class="mason" id="drive-grid"></div>
+    <p id="drive-status" role="status" aria-live="polite" style="text-align:center"></p>
+    <div class="gallery-more"><button class="btn" id="drive-load-more" type="button" hidden>Load more</button></div>
+    <footer aria-label="More photos footer">
+      <div class="logo gold footer-logo">Jk.orchid Decor</div>
+      <p>© 2026 Jk.orchid Decor. All rights reserved.</p>
+      <nav class="footer-policy-links" aria-label="More photos legal policies">
         <a href="./terms.html">Terms &amp; Conditions</a>
         <a href="./privacy.html">Privacy Policy</a>
       </nav>

@@ -1,21 +1,22 @@
 :root {
-  --bg: #0a0805;
-  --card: #171008;
+  --bg: #08090b;
+  --card: #121418;
   --font-body: Poppins, system-ui, sans-serif;
   --font-heading: "Playfair Display", Georgia, serif;
-  --ink: #fff5e1;
-  --muted: #f2d7a4;
-  --accent: #8f5722;
-  --accent2: #b87c39;
-  --link: #f2d7a4;
-  --gold: #d1a450;
-  --gold2: #f2d7a4;
-  --line: #5c3311;
-  --shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
-  --header-pill: rgba(10, 8, 5, 0.72);
-  --header-pill-border: rgba(209, 164, 80, 0.28);
-  --hero-background: radial-gradient(circle at 50% 18%, #5c3311 0%, #2e1a05 48%, #0a0805 88%, #000 100%);
-  --hero-speckle: rgba(255, 255, 255, 0.35);
+  --ink: #f4f5f7;
+  --muted: #a9afb9;
+  --accent: #7b8494;
+  --accent2: #c9ced6;
+  --link: #eceff3;
+  --gold: #c9ced6;
+  --gold2: #eceff3;
+  --line: #262a31;
+  --btn-text: #111111;
+  --shadow: 0 10px 30px color-mix(in srgb, var(--ink) 12%, transparent);
+  --header-pill: color-mix(in srgb, var(--bg) 80%, transparent);
+  --header-pill-border: var(--line);
+  --hero-background: radial-gradient(ellipse at 50% 20%, color-mix(in srgb, var(--gold) 16%, transparent), transparent 60%), var(--bg);
+  --hero-speckle: color-mix(in srgb, var(--ink) 35%, transparent);
   --section-space: clamp(28px, 4vw, 48px);
   --section-inline: clamp(16px, 2vw, 24px);
   --content-gap: clamp(12px, 2vw, 20px);
@@ -23,23 +24,6 @@
   box-sizing: border-box;
 }
 
-:root[data-theme="light"] {
-  --bg: #fffdf9;
-  --card: #ffffff;
-  --ink: #34291b;
-  --muted: #6d6252;
-  --accent: #8d641e;
-  --accent2: #d1a450;
-  --link: #76551d;
-  --gold: #b8872c;
-  --gold2: #90651c;
-  --line: #e9dec9;
-  --shadow: 0 8px 24px rgba(60, 43, 17, 0.12);
-  --header-pill: rgba(255, 253, 249, 0.9);
-  --header-pill-border: rgba(184, 135, 44, 0.28);
-  --hero-background: radial-gradient(circle at 50% 18%, #fff5e1 0%, #f2d7a4 48%, #d1a450 100%);
-  --hero-speckle: rgba(255, 255, 255, 0.3);
-}
 
 * {
   box-sizing: border-box;
@@ -71,7 +55,7 @@ body {
   overflow-x: clip;
 }
 
-body:has(#lb.open, #rv.open, #album.open, #gpage.open, #dpage.open) {
+body:has(#lb.open, #rv.open, #album.open, #gpage.open, #drivepage.open, #dpage.open) {
   overflow: hidden;
 }
 
@@ -88,14 +72,14 @@ h3,
 }
 
 .gold {
-  background: linear-gradient(90deg, #a66b2e, #f2d7a4, #d1a450);
+  background: linear-gradient(90deg, var(--accent), var(--gold2), var(--gold));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
 :root[data-theme="light"] .gold {
-  background: linear-gradient(90deg, #5c3311, #d1a450, #5c3311);
+  background: linear-gradient(90deg, var(--line), var(--gold), var(--line));
   -webkit-background-clip: text;
   background-clip: text;
 }

@@ -2,6 +2,8 @@ import { getMediaRecord } from "./mediaDb.js";
 import { getAllReviews, getCategories, getSettings } from "./store.js";
 import { openWhatsApp } from "./utils.js";
 
+const GALLERY_LIMIT = 50;
+
 function bindTilt(element, strength = 6) {
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   const supportsHover = window.matchMedia?.("(hover: hover)")?.matches;
@@ -88,11 +90,14 @@ export function initGallery() {
   const albumBackgroundEl = document.getElementById("album-background");
   const celebrationLayerEl = document.getElementById("album-celebration");
   const gpageEl = document.getElementById("gpage");
+  const drivepageEl = document.getElementById("drivepage");
   const dpageEl = document.getElementById("dpage");
   const albumTitleEl = document.getElementById("at");
   const masonEl = document.getElementById("mason");
   const albumItemDetailEl = document.getElementById("album-item-detail");
   const galleryFiltersEl = document.getElementById("gallery-categories");
+  const galleryMoreEl = document.getElementById("gallery-more");
+  galleryMoreEl.hidden = !String(getSettings().driveFolderUrl || "").trim();
   let activeAlbumCategory = null;
   let activeAlbumItemTrigger = null;
   let albumItemDetailHistoryEntry = false;
@@ -224,7 +229,13 @@ export function initGallery() {
     const mediaUrl = el.dataset.mediaUrl;
     const mediaType = el.dataset.mediaType;
     if (mediaUrl) {
-      if (mediaType === "video") {
+      if (mediaType === "drive-video") {
+        const frame = document.createElement("iframe");
+        frame.src = el.dataset.embedUrl;
+        frame.allow = "autoplay; fullscreen";
+        frame.allowFullscreen = true;
+        lbPic.appendChild(frame);
+      } else if (mediaType === "video") {
         const vid = document.createElement("video");
         vid.src = mediaUrl;
         vid.controls = true;
@@ -426,6 +437,7 @@ export function initGallery() {
       return [{
         category: cat.title,
         categoryId: cat.id,
+        createdAt: item.createdAt || "",
         title: item.name || cat.title,
         description: item.description || item.subtitle || "",
         colors: cat.colors,
@@ -456,6 +468,11 @@ export function initGallery() {
       : [];
     return [...items, ...cover];
   });
+  const newestGalleryEntries = [...galleryEntries].sort((a, b) => {
+    const dateA = Date.parse(a.createdAt) || 0;
+    const dateB = Date.parse(b.createdAt) || 0;
+    return dateB - dateA;
+  });
 
   function renderGalleryFilters(activeCategory = "") {
     const availableCategories = Array.from(
@@ -484,8 +501,9 @@ export function initGallery() {
   function renderEventGallery(category = "") {
     gal2El.replaceChildren();
     const entries = category
-      ? galleryEntries.filter((entry) => entry.categoryId === category)
-      : galleryEntries;
+      ? newestGalleryEntries.filter((entry) => entry.categoryId === category)
+      : newestGalleryEntries;
+    const visibleEntries = entries.slice(0, GALLERY_LIMIT);
     if (!entries.length) {
       const empty = document.createElement("p");
       empty.className = "gallery-empty";
@@ -493,7 +511,7 @@ export function initGallery() {
       gal2El.appendChild(empty);
       return;
     }
-    fillGallery(gal2El, entries);
+    fillGallery(gal2El, visibleEntries);
   }
 
   function openAlbum(cat) {
@@ -819,6 +837,7 @@ export function initGallery() {
     albumEl.classList.remove("open");
     clearAlbumBackground();
     gpageEl.classList.remove("open");
+    drivepageEl.classList.remove("open");
     dpageEl.classList.remove("open");
     try {
       history.replaceState(null, "", location.pathname);
@@ -830,6 +849,7 @@ export function initGallery() {
 
   function route() {
     const h = location.hash;
+    if (h !== "#drive") drivepageEl.classList.remove("open");
     if (h !== "#albums") {
       clearAlbumCelebration();
       closeAlbumItemDetail(false, false);
@@ -841,6 +861,14 @@ export function initGallery() {
         gpageEl.classList.add("open");
         gpageEl.scrollTop = 0;
       }
+      drivepageEl.classList.remove("open");
+      dpageEl.classList.remove("open");
+    } else if (h === "#drive") {
+      if (!drivepageEl.classList.contains("open")) {
+        drivepageEl.classList.add("open");
+        drivepageEl.scrollTop = 0;
+      }
+      gpageEl.classList.remove("open");
       dpageEl.classList.remove("open");
     } else if (h === "#decorations") {
       if (!dpageEl.classList.contains("open")) {
@@ -848,8 +876,10 @@ export function initGallery() {
         dpageEl.scrollTop = 0;
       }
       gpageEl.classList.remove("open");
+      drivepageEl.classList.remove("open");
     } else if (h !== "#albums") {
       gpageEl.classList.remove("open");
+      drivepageEl.classList.remove("open");
       dpageEl.classList.remove("open");
     }
   }
@@ -945,9 +975,11 @@ export function initGallery() {
       window.clearTimeout(timer);
       const overlayOpen = dpageEl.classList.contains("open")
         || gpageEl.classList.contains("open")
+        || drivepageEl.classList.contains("open")
         || albumEl.classList.contains("open")
         || location.hash === "#decorations"
         || location.hash === "#gallery"
+        || location.hash === "#drive"
         || location.hash === "#albums";
       if (reducedMotion || paused || transitioning || !isVisible || document.hidden || overlayOpen) return;
       timer = window.setTimeout(() => advance(1), 3240);
@@ -1126,10 +1158,13 @@ export function initGallery() {
 
   document.getElementById("home").addEventListener("click", goHome);
   document.getElementById("home2").addEventListener("click", goHome);
+  document.getElementById("home3").addEventListener("click", goHome);
   document.getElementById("home-decorations").addEventListener("click", goHome);
   document.querySelectorAll(".back").forEach((btn) => {
     btn.addEventListener("click", () => {
-      if (albumEl.classList.contains("showing-item-detail")) {
+      if (drivepageEl.classList.contains("open")) {
+        location.hash = "#gallery";
+      } else if (albumEl.classList.contains("showing-item-detail")) {
         closeAlbumItemDetail();
       } else if (albumEl.classList.contains("open")) {
         closeAlbum();
@@ -1217,8 +1252,26 @@ export function initGallery() {
         goHome();
       } else if (dpageEl.classList.contains("open")) {
         goHome();
+      } else if (drivepageEl.classList.contains("open")) {
+        goHome();
       }
     }
+  });
+
+  document.addEventListener("drive-gallery-open", (event) => {
+    const { full, embed, type, name, trigger } = event.detail || {};
+    if (
+      typeof full !== "string"
+      || !full.startsWith("https://drive.google.com/")
+      || (type === "video" && (typeof embed !== "string" || !embed.startsWith("https://drive.google.com/")))
+    ) return;
+    const item = document.createElement("button");
+    item.dataset.mediaUrl = full;
+    item.dataset.mediaType = type === "video" ? "drive-video" : "image";
+    item.dataset.embedUrl = type === "video" ? embed : "";
+    item.dataset.title = typeof name === "string" ? name : "Drive photo";
+    item.dataset.category = "More Photos";
+    openLightbox([item], 0, trigger);
   });
 
   let touchStartX = 0;

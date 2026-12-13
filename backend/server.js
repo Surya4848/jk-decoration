@@ -138,6 +138,8 @@ const publicWriteRateLimit = rateLimit({
     res.status(429).json({ error: "Too many submissions. Try again later." });
   },
 });
+const driveGalleryCache = new Map();
+const DRIVE_GALLERY_CACHE_TTL = 10 * 60 * 1000;
 
 app.use("/api", apiRateLimit);
 app.use("/api/auth", (_req, res, next) => {
@@ -490,9 +492,99 @@ app.get("/api/settings", (_req, res) => {
 
 app.put("/api/settings", requireAdmin, (req, res) => {
   const db = readDb();
+  if (Object.prototype.hasOwnProperty.call(req.body || {}, "driveFolderUrl")) {
+    const rawDriveFolderUrl = req.body.driveFolderUrl;
+    const driveFolderUrl = typeof rawDriveFolderUrl === "string" ? rawDriveFolderUrl.trim() : null;
+    const validDriveFolderUrl = driveFolderUrl === ""
+      || (
+        driveFolderUrl !== null
+        && driveFolderUrl.length <= 300
+        && driveFolderUrl.startsWith("https://drive.google.com/")
+        && (/\/folders\/[a-zA-Z0-9_-]+/.test(driveFolderUrl) || /[?&]id=[a-zA-Z0-9_-]+/.test(driveFolderUrl))
+      );
+    if (!validDriveFolderUrl) {
+      res.status(400).json({ error: "Enter a valid Google Drive folder link." });
+      return;
+    }
+    req.body.driveFolderUrl = driveFolderUrl;
+  }
   db.settings = { ...db.settings, ...(req.body || {}) };
   writeDb(db);
   res.json(db.settings);
+});
+
+app.get("/api/drive-gallery", async (req, res) => {
+  const driveFolderUrl = String(readDb().settings.driveFolderUrl || "");
+  const folderId = driveFolderUrl.match(/\/folders\/([a-zA-Z0-9_-]+)/)?.[1]
+    || driveFolderUrl.match(/[?&]id=([a-zA-Z0-9_-]+)/)?.[1];
+  if (!folderId) {
+    res.json({ files: [], nextPageToken: "", configured: false });
+    return;
+  }
+  const apiKey = process.env.GOOGLE_DRIVE_API_KEY;
+  if (!apiKey) {
+    res.status(503).json({ error: "Drive gallery is not configured." });
+    return;
+  }
+  const pageTokenValue = req.query.pageToken;
+  if (pageTokenValue !== undefined && (typeof pageTokenValue !== "string" || pageTokenValue.length > 400)) {
+    res.status(400).json({ error: "Invalid page token." });
+    return;
+  }
+  const pageToken = pageTokenValue || "";
+  const cacheKey = `${folderId}:${pageToken}`;
+  const cached = driveGalleryCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    res.json(cached.data);
+    return;
+  }
+  if (cached) driveGalleryCache.delete(cacheKey);
+
+  const url = new URL("https://www.googleapis.com/drive/v3/files");
+  url.searchParams.set("q", `'${folderId}' in parents and trashed = false and (mimeType contains 'image/' or mimeType contains 'video/')`);
+  url.searchParams.set("key", apiKey);
+  url.searchParams.set("pageSize", "60");
+  url.searchParams.set("orderBy", "createdTime desc");
+  url.searchParams.set("fields", "nextPageToken,files(id,name,mimeType)");
+  url.searchParams.set("supportsAllDrives", "true");
+  url.searchParams.set("includeItemsFromAllDrives", "true");
+  if (pageToken) url.searchParams.set("pageToken", pageToken);
+
+  try {
+    const response = await fetch(url);
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error("Drive gallery request failed.", {
+        status: response.status,
+        error: errorText.slice(0, 1000).split(apiKey).join("[redacted]"),
+      });
+      res.status(502).json({ error: "Could not load Drive photos." });
+      return;
+    }
+    const result = await response.json();
+    const files = (Array.isArray(result.files) ? result.files : []).flatMap((file) => {
+      if (!/^[a-zA-Z0-9_-]+$/.test(file.id || "")) return [];
+      return [{
+        id: file.id,
+        name: String(file.name || ""),
+        type: String(file.mimeType || "").startsWith("video/") ? "video" : "image",
+        thumb: `https://drive.google.com/thumbnail?id=${encodeURIComponent(file.id)}&sz=w600`,
+        full: `https://drive.google.com/thumbnail?id=${encodeURIComponent(file.id)}&sz=w1600`,
+        embed: `https://drive.google.com/file/d/${encodeURIComponent(file.id)}/preview`,
+      }];
+    });
+    const data = {
+      files,
+      nextPageToken: typeof result.nextPageToken === "string" ? result.nextPageToken : "",
+      configured: true,
+    };
+    driveGalleryCache.set(cacheKey, { data, expiresAt: Date.now() + DRIVE_GALLERY_CACHE_TTL });
+    res.json(data);
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    console.error("Drive gallery request failed.", errorMessage.split(apiKey).join("[redacted]"));
+    res.status(502).json({ error: "Could not load Drive photos." });
+  }
 });
 
 app.put("/api/settings/hero-media", requireAdmin, upload.single("media"), validateUploadedMedia, (req, res) => {
