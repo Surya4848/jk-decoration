@@ -4,8 +4,15 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 const scrypt = promisify(scryptCallback);
+const configuredAuthFile = process.env.ADMIN_AUTH_FILE || "";
+if (process.env.NODE_ENV === "production" && !configuredAuthFile) {
+  throw new Error("ADMIN_AUTH_FILE must point to a persistent file in production.");
+}
+if (process.env.NODE_ENV === "production" && !path.isAbsolute(configuredAuthFile)) {
+  throw new Error("ADMIN_AUTH_FILE must be an absolute path in production.");
+}
 const AUTH_FILE = path.resolve(
-  process.env.ADMIN_AUTH_FILE || path.join(import.meta.dirname, "data", "admin-auth.json")
+  configuredAuthFile || path.join(import.meta.dirname, "data", "admin-auth.json")
 );
 const PASSWORD_BYTES = 64;
 const PASSWORD_RESET_TTL_MS = 15 * 60 * 1000;
